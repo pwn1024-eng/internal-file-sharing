@@ -420,6 +420,8 @@ function MoveModal({ items, onClose, onMoved }) {
       ? folder.parent_id === browseFolderId
       : !targetsById.has(folder.parent_id)
   ));
+  const rootTargets = targets.filter((folder) => !targetsById.has(folder.parent_id));
+  const activeRootId = browsePath[0]?.id ?? null;
   const targetFolderObj = targets.find((t) => String(t.id) === String(targetFolderId));
   const browsePath = [];
   let pathFolder = currentBrowseFolder;
@@ -457,87 +459,146 @@ function MoveModal({ items, onClose, onMoved }) {
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-box">
-        <h3>📦 Move {items.length === 1 ? 'Item' : `${items.length} Items`}</h3>
-        <p>
-          {items.length === 1
-            ? <>Moving <strong>“{items[0].name}”</strong></>
-            : `Move ${items.length} selected files and folders together.`}
-        </p>
-
-        <div style={{ margin: '16px 0' }}>
-          <label style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>
-            Browse accessible folders:
-          </label>
-          <div className="crumbs" style={{ marginBottom: 10 }}>
-            <a className="crumb-link" onClick={() => setBrowseFolderId(null)}>Accessible folders</a>
-            {browsePath.map((folder) => (
-              <span key={folder.id} className="crumb-segment">
-                <span aria-hidden="true">/</span>
-                <a className="crumb-link" onClick={() => setBrowseFolderId(folder.id)}>{folder.name}</a>
-              </span>
-            ))}
+      <div className="modal-box modal-wide move-dialog">
+        <header className="move-dialog-header">
+          <div className="move-dialog-title">
+            <span className="move-dialog-icon" aria-hidden="true">📦</span>
+            <div>
+              <h3>Move {items.length === 1 ? 'Item' : `${items.length} Items`}</h3>
+              <p>
+                {items.length === 1
+                  ? <>Move <strong>“{items[0].name}”</strong> to a new folder.</>
+                  : `Move ${items.length} selected files and folders together.`}
+              </p>
+            </div>
           </div>
-          {browseFolderId && (
+          <button className="btn-close" onClick={onClose} disabled={loading} aria-label="Close move dialog">
+            ×
+          </button>
+        </header>
+
+        <div className="move-browser">
+          <aside className="move-sidebar" aria-label="Accessible folders">
+            <div className="move-sidebar-label">FOLDERS</div>
             <button
-              className="btn-secondary btn-small"
-              onClick={() => setBrowseFolderId(currentBrowseFolder && targetsById.has(currentBrowseFolder.parent_id)
-                ? currentBrowseFolder.parent_id
-                : null)}
+              type="button"
+              className={`move-sidebar-item${browseFolderId === null ? ' is-active' : ''}`}
+              onClick={() => setBrowseFolderId(null)}
               disabled={loading}
             >
-              ← Back
+              <span aria-hidden="true">🗂️</span>
+              <span>All folders</span>
             </button>
-          )}
-          <div className="table-wrapper" style={{ marginTop: 8 }}>
-            {visibleTargets.map((folder) => (
-              <div key={folder.id} className="row" style={{ padding: 8, justifyContent: 'space-between' }}>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => setBrowseFolderId(folder.id)}
-                  disabled={loading}
-                >
-                  📁 {folder.name} ›
-                </button>
-                <button
-                  type="button"
-                  className={String(folder.id) === targetFolderId ? 'btn-primary' : 'btn-secondary'}
-                  onClick={() => setTargetFolderId(String(folder.id))}
-                  disabled={!folder.canMoveInto || loading}
-                  title={folder.canMoveInto ? 'Select this destination' : 'You have read-only access'}
-                >
-                  {folder.canMoveInto ? 'Select destination' : 'Read only'}
-                </button>
-              </div>
+            {rootTargets.map((folder) => (
+              <button
+                key={folder.id}
+                type="button"
+                className={`move-sidebar-item${String(activeRootId) === String(folder.id) ? ' is-active' : ''}`}
+                onClick={() => setBrowseFolderId(folder.id)}
+                disabled={loading}
+                title={folder.name}
+              >
+                <span aria-hidden="true">📁</span>
+                <span>{folder.name}</span>
+              </button>
             ))}
-            {!visibleTargets.length && !targetsLoading && (
-              <p className="confirmation-warning" style={{ padding: 8 }}>No accessible subfolders here.</p>
+          </aside>
+
+          <section className="move-folder-pane" aria-label="Choose a destination folder">
+            <div className="move-pane-heading">
+              <div className="crumbs">
+                <button type="button" className="move-breadcrumb" onClick={() => setBrowseFolderId(null)}>
+                  Accessible folders
+                </button>
+                {browsePath.map((folder) => (
+                  <span key={folder.id} className="crumb-segment">
+                    <span aria-hidden="true">/</span>
+                    <button
+                      type="button"
+                      className="move-breadcrumb"
+                      onClick={() => setBrowseFolderId(folder.id)}
+                    >
+                      {folder.name}
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <span className="move-folder-count">
+                {visibleTargets.length} {visibleTargets.length === 1 ? 'folder' : 'folders'}
+              </span>
+            </div>
+
+            <div className="move-folder-table">
+              <div className="move-folder-table-head">
+                <span>Name</span>
+                <span>Access</span>
+                <span>Destination</span>
+              </div>
+              {visibleTargets.map((folder) => (
+                <div
+                  key={folder.id}
+                  className={`move-folder-row${String(folder.id) === targetFolderId ? ' is-selected' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="move-folder-name"
+                    onClick={() => setBrowseFolderId(folder.id)}
+                    disabled={loading}
+                    title={`Browse ${folder.name}`}
+                  >
+                    <span aria-hidden="true">📁</span>
+                    <span>{folder.name}</span>
+                    <span className="move-folder-chevron" aria-hidden="true">›</span>
+                  </button>
+                  <span className={`move-access${folder.canMoveInto ? ' can-move' : ''}`}>
+                    {folder.canMoveInto ? 'Can move' : 'Read only'}
+                  </span>
+                  <button
+                    type="button"
+                    className={String(folder.id) === targetFolderId ? 'btn-primary' : 'btn-secondary'}
+                    onClick={() => setTargetFolderId(String(folder.id))}
+                    disabled={!folder.canMoveInto || loading}
+                    title={folder.canMoveInto ? 'Select this destination' : 'You have read-only access'}
+                  >
+                    {String(folder.id) === targetFolderId ? 'Selected' : 'Select'}
+                  </button>
+                </div>
+              ))}
+              {!visibleTargets.length && !targetsLoading && (
+                <p className="move-empty-state">No accessible subfolders here.</p>
+              )}
+              {targetsLoading && (
+                <p className="move-empty-state">Loading destination folders…</p>
+              )}
+            </div>
+
+            {!targets.length && !targetsLoading && (
+              <p className="move-empty-state">No valid destination folders are available.</p>
             )}
-          </div>
-          {!targets.length && (
-            <p className="confirmation-warning">
-              {targetsLoading ? 'Loading destination folders…' : 'No valid destination folders are available.'}
-            </p>
-          )}
-          {targets.length > 0 && !targets.some((folder) => folder.canMoveInto) && (
-            <p className="confirmation-warning">These folders are accessible to browse, but none allow moving items into them.</p>
-          )}
+            {targets.length > 0 && !targets.some((folder) => folder.canMoveInto) && (
+              <p className="move-permission-note">
+                These folders are accessible to browse, but none allow moving items into them.
+              </p>
+            )}
+          </section>
         </div>
 
-        <p className="confirmation-warning">
-          ⚠️ Move {items.length === 1 ? 'this item' : 'these items'} into{' '}
-          <strong>“{targetFolderObj?.name || 'destination'}”</strong>?
-        </p>
+        {targetFolderObj && (
+          <p className="move-confirmation">
+            <span aria-hidden="true">⚠️</span>
+            Move {items.length === 1 ? 'this item' : 'these items'} into
+            <strong>“{targetFolderObj.name}”</strong>?
+          </p>
+        )}
 
-        <div className="modal-actions">
+        <footer className="move-dialog-footer">
           <button className="btn-secondary" onClick={onClose} disabled={loading}>
             Cancel
           </button>
           <button className="btn-primary" onClick={handleMove} disabled={!targetFolderId || targetsLoading || loading || !targets.length}>
             {loading ? 'Moving…' : 'Confirm Move'}
           </button>
-        </div>
+        </footer>
       </div>
     </div>
   );
