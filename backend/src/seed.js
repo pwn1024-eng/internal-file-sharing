@@ -1,0 +1,34 @@
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
+const fs = require('fs');
+const bcrypt = require('bcryptjs');
+const db = require('./db');
+const { absPath, slugify } = require('./utils/fsSafe');
+
+const { ADMIN_USERNAME = 'admin', ADMIN_EMAIL = 'admin@company.local', ADMIN_PASSWORD } = process.env;
+
+if (!ADMIN_PASSWORD) {
+  throw new Error('ADMIN_PASSWORD must be set before initializing the admin account.');
+}
+
+const existingAdmin = db.prepare('SELECT id, username, email FROM users WHERE LOWER(username) = LOWER(?)').get(ADMIN_USERNAME);
+if (!existingAdmin) {
+  db.prepare(`INSERT INTO users (username, email, password_hash, role, status) VALUES (?,?,?,?, 'active')`)
+    .run(ADMIN_USERNAME, ADMIN_EMAIL, bcrypt.hashSync(ADMIN_PASSWORD, 12), 'admin');
+  console.log(`Admin created: ${ADMIN_USERNAME}`);
+} else {
+  db.prepare(`UPDATE users SET password_hash = ?, status = 'active', role = 'admin' WHERE id = ?`)
+    .run(bcrypt.hashSync(ADMIN_PASSWORD, 12), existingAdmin.id);
+  console.log(`Admin password updated to match .env: ${existingAdmin.username}`);
+}
+
+// Starter teams (edit freely, or create them later from the Admin page)
+for (const name of ['Engineering', 'Infra', 'Design']) {
+  const slug = slugify(name);
+  if (db.prepare('SELECT 1 FROM teams WHERE slug = ?').get(slug)) continue;
+  const t = db.prepare('INSERT INTO teams (name, slug) VALUES (?, ?)').run(name, slug);
+  db.prepare('INSERT INTO folders (name, parent_id, team_id, disk_path) VALUES (?, NULL, ?, ?)')
+    .run(name, t.lastInsertRowid, slug);
+  fs.mkdirSync(absPath(slug), { recursive: true });
+  console.log(`Team created: ${name}`);
+}

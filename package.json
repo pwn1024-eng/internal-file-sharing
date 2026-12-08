@@ -1,0 +1,12 @@
+{
+  "name": "file-sharing",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true,
+    "esbuild@0.14.54": true
+  }
+}

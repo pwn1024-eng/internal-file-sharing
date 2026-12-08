@@ -1,0 +1,1653 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import api, { errMsg } from '../api';
+import { useAuth } from '../AuthContext';
+import { useToast } from '../ToastContext';
+
+const fmtSize = (bytes) => {
+  if (!bytes) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / (1024 ** unitIndex)).toFixed(1)} ${units[unitIndex]}`;
+};
+
+const createSpeedMeter = () => {
+  let sample = null;
+  return (loaded) => {
+    const now = performance.now();
+    if (!sample) {
+      sample = { loaded, time: now, speed: null };
+      return null;
+    }
+
+    const elapsed = now - sample.time;
+    if (elapsed < 500) return sample.speed;
+
+    const speed = Math.max(0, loaded - sample.loaded) / (elapsed / 1000);
+    sample = { loaded, time: now, speed };
+    return speed;
+  };
+};
+
+const formatTransferSpeed = (bytesPerSecond) => (
+  bytesPerSecond === null
+    ? 'Measuring…'
+    : `${fmtSize(bytesPerSecond)}/s · ${(bytesPerSecond * 8 / 1_000_000).toFixed(1)} Mbps`
+);
+
+const accessLabels = {
+  read: 'Read only',
+  read_write: 'Read & write',
+  none: 'No access',
+};
+
+// 1. FOLDER PERMISSIONS (SHARE) MODAL
+function FolderPermissionsDialog({ folder, onClose }) {
+  const toast = useToast();
+  const [perms, setPerms] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [userId, setUserId] = useState('');
+  const [access, setAccess] = useState('read');
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(() => {
+    api.get(`/folders/${folder.id}/permissions`).then((r) => setPerms(r.data));
+    if (folder.team_id) {
+      api.get('/users/shareable').then((r) => setMembers(r.data));
+    }
+  }, [folder]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const grant = async () => {
+    setLoading(true);
+    try {
+      await api.post(`/folders/${folder.id}/permissions`, { userId, access });
+      toast.success('Folder permission granted');
+      load();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const revoke = async (uid, username) => {
+    try {
+      await api.delete(`/folders/${folder.id}/permissions/${uid}`);
+      toast.success(`Revoked folder access for ${username || 'user'}`);
+      load();
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal-box modal-wide">
+        <div className="modal-header">
+          <h3>👥 Share Folder: “{folder.name}”</h3>
+          <button className="btn-close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <p className="subtitle">
+          Grant folder-level access to members. Subfolders and files will inherit this
+          permission unless individually restricted.
+        </p>
+
+        <div className="row grant-row">
+          <select value={userId} onChange={(e) => setUserId(e.target.value)}>
+            <option value="">Select member…</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.username} ({m.role.replace(/_/g, ' ')}{m.team_name ? ` · ${m.team_name}` : ''})
+              </option>
+            ))}
+          </select>
+          <select value={access} onChange={(e) => setAccess(e.target.value)}>
+            <option value="read">Read only</option>
+            <option value="read_write">Read & write</option>
+          </select>
+          <button onClick={grant} disabled={!userId || loading}>
+            {loading ? 'Granting…' : 'Grant Access'}
+          </button>
+        </div>
+
+        <div className="table-wrapper" style={{ marginTop: 12 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Member</th>
+                <th>Role</th>
+                <th>Folder Access</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {perms.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <strong>{p.username}</strong>
+                  </td>
+                  <td>
+                    <span className="role-chip">{p.role.replace(/_/g, ' ')}</span>
+                  </td>
+                  <td>
+                    <span className={`badge ${p.access === 'read_write' ? 'badge-success' : 'badge-info'}`}>
+                      {accessLabels[p.access]}
+                    </span>
+                  </td>
+                  <td>
+                    <button
+                      className="btn-small-danger"
+                      onClick={() => revoke(p.user_id, p.username)}
+                    >
+                      Revoke
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {!perms.length && (
+                <tr>
+                  <td colSpan="4" className="center-text">
+                    No explicit member permissions set on this folder.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="modal-actions" style={{ marginTop: 16 }}>
+          <button className="btn-secondary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 2. FILE PERMISSIONS (INDIVIDUAL FILE ACCESS) MODAL
+function FilePermissionsDialog({ file, folder, onClose }) {
+  const toast = useToast();
+  const [filePerms, setFilePerms] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [userId, setUserId] = useState('');
+  const [access, setAccess] = useState('read');
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(() => {
+    api.get(`/files/${file.id}/permissions`).then((r) => setFilePerms(r.data));
+    if (folder.team_id) {
+      api.get('/users/shareable').then((r) => setMembers(r.data));
+    }
+  }, [file, folder]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const setPermission = async (targetUid, targetAccess) => {
+    setLoading(true);
+    try {
+      await api.post(`/files/${file.id}/permissions`, {
+        userId: targetUid || userId,
+        access: targetAccess || access,
+      });
+      toast.success('File access rule updated');
+      load();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resetToInherit = async (uid, username) => {
+    try {
+      await api.delete(`/files/${file.id}/permissions/${uid}`);
+      toast.success(`Reset ${username || 'user'} to folder default`);
+      load();
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal-box modal-wide">
+        <div className="modal-header">
+          <h3>🔒 File Permissions: “{file.original_name}”</h3>
+          <button className="btn-close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <p className="subtitle">
+          Control access to this specific file. You can restrict sensitive files so that certain
+          seniors, juniors, or interns cannot view or download them, or grant explicit permissions.
+        </p>
+
+        <div className="row grant-row">
+          <select value={userId} onChange={(e) => setUserId(e.target.value)}>
+            <option value="">Select member…</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.username} ({m.role.replace(/_/g, ' ')}{m.team_name ? ` · ${m.team_name}` : ''})
+              </option>
+            ))}
+          </select>
+          <select value={access} onChange={(e) => setAccess(e.target.value)}>
+            <option value="read">Read only</option>
+            <option value="read_write">Read & write</option>
+            <option value="none">Restricted (No access - Hidden)</option>
+          </select>
+          <button onClick={() => setPermission(userId, access)} disabled={!userId || loading}>
+            {loading ? 'Saving…' : 'Set File Access'}
+          </button>
+        </div>
+
+        <div className="table-wrapper" style={{ marginTop: 12 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Member</th>
+                <th>Role</th>
+                <th>File Rule</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filePerms.map((p) => {
+                let badgeStyle = 'badge-info';
+                let labelText = 'Read only';
+                if (p.access === 'none') {
+                  badgeStyle = 'badge-danger';
+                  labelText = 'Restricted (Hidden)';
+                } else if (p.access === 'read_write') {
+                  badgeStyle = 'badge-success';
+                  labelText = 'Read & write';
+                }
+
+                return (
+                  <tr key={p.id}>
+                    <td>
+                      <strong>{p.username}</strong>
+                    </td>
+                    <td>
+                      <span className="role-chip">{p.role.replace(/_/g, ' ')}</span>
+                    </td>
+                    <td>
+                      <span className={`badge ${badgeStyle}`}>{labelText}</span>
+                    </td>
+                    <td>
+                      <button
+                        className="btn-secondary btn-small"
+                        onClick={() => resetToInherit(p.user_id, p.username)}
+                        title="Remove override and inherit folder permission"
+                      >
+                        Reset to Inherited
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!filePerms.length && (
+                <tr>
+                  <td colSpan="4" className="center-text">
+                    All team members currently inherit the default folder access for this file.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="modal-actions" style={{ marginTop: 16 }}>
+          <button className="btn-secondary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 3. BULK FILE PERMISSIONS DIALOG
+function BulkFilePermissionsDialog({ files, onClose }) {
+  const toast = useToast();
+  const [members, setMembers] = useState([]);
+  const [userId, setUserId] = useState('');
+  const [access, setAccess] = useState('read');
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    api.get('/users/shareable').then((r) => setMembers(r.data)).catch((e) => toast.error(errMsg(e)));
+  }, [toast]);
+
+  const applyPermission = async () => {
+    if (!userId || loading) return;
+    setLoading(true);
+    const failures = [];
+    for (const file of files) {
+      try {
+        await api.post(`/files/${file.id}/permissions`, { userId: Number(userId), access });
+      } catch (e) {
+        failures.push({ name: file.name, error: errMsg(e) });
+      }
+    }
+    setLoading(false);
+    if (failures.length) {
+      toast.error(`Updated ${files.length - failures.length} files; ${failures[0].name}: ${failures[0].error}`);
+    } else {
+      toast.success(`Permission applied to ${files.length} selected ${files.length === 1 ? 'file' : 'files'}`);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal-box modal-wide">
+        <div className="modal-header">
+          <h3>🔒 File Permissions: {files.length} selected files</h3>
+          <button className="btn-close" onClick={onClose}>×</button>
+        </div>
+        <p className="subtitle">Set the same access rule on every selected file.</p>
+        <div className="row grant-row">
+          <select value={userId} onChange={(e) => setUserId(e.target.value)}>
+            <option value="">Select member…</option>
+            {members.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.username} ({member.role.replace(/_/g, ' ')}{member.team_name ? ` · ${member.team_name}` : ''})
+              </option>
+            ))}
+          </select>
+          <select value={access} onChange={(e) => setAccess(e.target.value)}>
+            <option value="read">Read only</option>
+            <option value="read_write">Read & write</option>
+            <option value="none">Restricted (No access - Hidden)</option>
+          </select>
+          <button onClick={applyPermission} disabled={!userId || loading}>
+            {loading ? 'Saving…' : 'Apply to Selected Files'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 3. MOVE MODAL
+function MoveModal({ items, onClose, onMoved }) {
+  const { error: showError, success: showSuccess } = useToast();
+  const [targets, setTargets] = useState([]);
+  const [targetFolderId, setTargetFolderId] = useState('');
+  const [browseFolderId, setBrowseFolderId] = useState(null);
+  const [targetsLoading, setTargetsLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setTargetsLoading(true);
+    api.get('/folders/movable-targets').then((r) => {
+      const byId = new Map(r.data.map((folder) => [folder.id, folder]));
+      const selectedFolderIds = new Set(
+        items.filter((item) => item.type === 'folder').map((item) => item.id)
+      );
+      const sourceFolderIds = new Set(items.map((item) => item.sourceFolderId));
+      const valid = r.data.filter((target) => {
+        if (sourceFolderIds.has(target.id)) return false;
+        let current = target;
+        while (current) {
+          if (selectedFolderIds.has(current.id)) return false;
+          current = byId.get(current.parent_id);
+        }
+        return true;
+      });
+      setTargets(valid);
+      setBrowseFolderId(null);
+      setTargetFolderId('');
+      setTargetsLoading(false);
+    }).catch((e) => {
+      showError(errMsg(e));
+      setTargetsLoading(false);
+    });
+  }, [items, showError]);
+
+  const targetsById = new Map(targets.map((folder) => [folder.id, folder]));
+  const currentBrowseFolder = targetsById.get(browseFolderId);
+  const visibleTargets = targets.filter((folder) => (
+    browseFolderId
+      ? folder.parent_id === browseFolderId
+      : !targetsById.has(folder.parent_id)
+  ));
+  const targetFolderObj = targets.find((t) => String(t.id) === String(targetFolderId));
+  const browsePath = [];
+  let pathFolder = currentBrowseFolder;
+  while (pathFolder) {
+    browsePath.unshift(pathFolder);
+    pathFolder = targetsById.get(pathFolder.parent_id);
+  }
+
+  const handleMove = async () => {
+    if (!targetFolderId) return;
+    setLoading(true);
+    const failures = [];
+    for (const item of items) {
+      try {
+        await api.post(`/${item.type === 'file' ? 'files' : 'folders'}/${item.id}/move`, {
+          targetFolderId: Number(targetFolderId),
+        });
+      } catch (e) {
+        failures.push({ name: item.name, error: errMsg(e) });
+      }
+    }
+    setLoading(false);
+    const movedCount = items.length - failures.length;
+    if (movedCount > 0) onMoved();
+    if (failures.length) {
+      showError(
+        `${movedCount} moved, ${failures.length} failed. ${failures[0].name}: ${failures[0].error}`
+      );
+      if (!movedCount) return;
+    } else {
+      showSuccess(`Moved ${items.length} ${items.length === 1 ? 'item' : 'items'} to ${targetFolderObj?.name || 'folder'}`);
+    }
+    onClose();
+  };
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal-box">
+        <h3>📦 Move {items.length === 1 ? 'Item' : `${items.length} Items`}</h3>
+        <p>
+          {items.length === 1
+            ? <>Moving <strong>“{items[0].name}”</strong></>
+            : `Move ${items.length} selected files and folders together.`}
+        </p>
+
+        <div style={{ margin: '16px 0' }}>
+          <label style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>
+            Browse accessible folders:
+          </label>
+          <div className="crumbs" style={{ marginBottom: 10 }}>
+            <a className="crumb-link" onClick={() => setBrowseFolderId(null)}>Accessible folders</a>
+            {browsePath.map((folder) => (
+              <span key={folder.id} className="crumb-segment">
+                <span aria-hidden="true">/</span>
+                <a className="crumb-link" onClick={() => setBrowseFolderId(folder.id)}>{folder.name}</a>
+              </span>
+            ))}
+          </div>
+          {browseFolderId && (
+            <button
+              className="btn-secondary btn-small"
+              onClick={() => setBrowseFolderId(currentBrowseFolder && targetsById.has(currentBrowseFolder.parent_id)
+                ? currentBrowseFolder.parent_id
+                : null)}
+              disabled={loading}
+            >
+              ← Back
+            </button>
+          )}
+          <div className="table-wrapper" style={{ marginTop: 8 }}>
+            {visibleTargets.map((folder) => (
+              <div key={folder.id} className="row" style={{ padding: 8, justifyContent: 'space-between' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setBrowseFolderId(folder.id)}
+                  disabled={loading}
+                >
+                  📁 {folder.name} ›
+                </button>
+                <button
+                  type="button"
+                  className={String(folder.id) === targetFolderId ? 'btn-primary' : 'btn-secondary'}
+                  onClick={() => setTargetFolderId(String(folder.id))}
+                  disabled={!folder.canMoveInto || loading}
+                  title={folder.canMoveInto ? 'Select this destination' : 'You have read-only access'}
+                >
+                  {folder.canMoveInto ? 'Select destination' : 'Read only'}
+                </button>
+              </div>
+            ))}
+            {!visibleTargets.length && !targetsLoading && (
+              <p className="confirmation-warning" style={{ padding: 8 }}>No accessible subfolders here.</p>
+            )}
+          </div>
+          {!targets.length && (
+            <p className="confirmation-warning">
+              {targetsLoading ? 'Loading destination folders…' : 'No valid destination folders are available.'}
+            </p>
+          )}
+          {targets.length > 0 && !targets.some((folder) => folder.canMoveInto) && (
+            <p className="confirmation-warning">These folders are accessible to browse, but none allow moving items into them.</p>
+          )}
+        </div>
+
+        <p className="confirmation-warning">
+          ⚠️ Move {items.length === 1 ? 'this item' : 'these items'} into{' '}
+          <strong>“{targetFolderObj?.name || 'destination'}”</strong>?
+        </p>
+
+        <div className="modal-actions">
+          <button className="btn-secondary" onClick={onClose} disabled={loading}>
+            Cancel
+          </button>
+          <button className="btn-primary" onClick={handleMove} disabled={!targetFolderId || targetsLoading || loading || !targets.length}>
+            {loading ? 'Moving…' : 'Confirm Move'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 4. MAIN BROWSER COMPONENT
+export default function Browser() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [parent, setParent] = useState(null);
+  const [data, setData] = useState({ folders: [], files: [], breadcrumbs: [] });
+  const [storageUsage, setStorageUsage] = useState(null);
+  const [error, setError] = useState('');
+  const [sharingFolder, setSharingFolder] = useState(null);
+  const [permFile, setPermFile] = useState(null);
+  const [permFiles, setPermFiles] = useState(null);
+  const [moveItems, setMoveItems] = useState(null);
+  const [renameItem, setRenameItem] = useState(null);
+  const [renameName, setRenameName] = useState('');
+  const [renaming, setRenaming] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
+  const [newFolderModal, setNewFolderModal] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [detailsItem, setDetailsItem] = useState(null);
+  const [selectedItems, setSelectedItems] = useState([]);
+  const [deleting, setDeleting] = useState(false);
+  const [bulkDownloading, setBulkDownloading] = useState(false);
+  const [compressing, setCompressing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null); // { percent, loaded, total, count }
+  const [downloadProgress, setDownloadProgress] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const fileInput = useRef();
+  const folderInput = useRef();
+  const selectAllRef = useRef();
+
+  const load = useCallback(async () => {
+    try {
+      const { data: res } = await api.get('/folders', { params: parent ? { parent } : {} });
+      setData(res);
+      setError('');
+    } catch (e) {
+      setError(errMsg(e));
+      toast.error(errMsg(e));
+    }
+  }, [parent, toast]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const loadStorageUsage = async () => {
+    try {
+      const { data: usage } = await api.get('/users/me/storage');
+      setStorageUsage(usage);
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
+
+  useEffect(() => {
+    loadStorageUsage();
+  }, []);
+
+  const canWrite = data.access === 'read_write';
+  const canCreateFolders = data.canCreateFolders === true;
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const visibleFolders = data.folders.filter((folder) =>
+    folder.name.toLowerCase().includes(normalizedSearch)
+  );
+  const visibleFiles = data.files.filter((file) =>
+    file.original_name.toLowerCase().includes(normalizedSearch) ||
+    (file.uploaded_by || '').toLowerCase().includes(normalizedSearch)
+  );
+  const selectableItems = [
+    ...visibleFolders
+      .filter((folder) => folder.access === 'read_write' && !!folder.parent_id)
+      .map((folder) => ({
+        key: `folder:${folder.id}`,
+        id: folder.id,
+        type: 'folder',
+        name: folder.name,
+        sourceFolderId: folder.parent_id,
+        team_id: folder.team_id,
+        access: folder.access,
+        canWrite: true,
+      })),
+    ...visibleFiles
+      .filter((file) => ['read', 'read_write'].includes(file.access))
+      .map((file) => ({
+        key: `file:${file.id}`,
+        id: file.id,
+        type: 'file',
+        name: file.original_name,
+        original_name: file.original_name,
+        size: file.size,
+        sourceFolderId: file.folder_id,
+        team_id: data.current?.team_id,
+        access: file.access,
+        canWrite: file.access === 'read_write',
+      })),
+  ];
+  const selectedFileCount = selectedItems.filter((item) => item.type === 'file').length;
+  const selectedCanWrite = selectedItems.every((item) => item.canWrite !== false);
+  const selectedKeys = new Set(selectedItems.map((item) => item.key));
+  const selectedVisibleCount = selectableItems.filter((item) => selectedKeys.has(item.key)).length;
+  const canManageSelectedPermissions = ['admin', 'reporting_manager', 'team_lead'].includes(user?.role) &&
+    selectedItems.every((item) => user.role === 'admin' || item.team_id === user.team_id);
+
+  useEffect(() => {
+    setSelectedItems([]);
+  }, [parent, normalizedSearch]);
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate =
+        selectedVisibleCount > 0 && selectedVisibleCount < selectableItems.length;
+    }
+  }, [selectedVisibleCount, selectableItems.length]);
+
+  const toggleSelection = (item, checked) => {
+    setSelectedItems((current) => {
+      if (checked) return current.some((selected) => selected.key === item.key) ? current : [...current, item];
+      return current.filter((selected) => selected.key !== item.key);
+    });
+  };
+
+  const toggleAllVisible = (checked) => {
+    const visibleKeys = new Set(selectableItems.map((item) => item.key));
+    setSelectedItems((current) => {
+      const otherSelections = current.filter((item) => !visibleKeys.has(item.key));
+      return checked ? [...otherSelections, ...selectableItems] : otherSelections;
+    });
+  };
+
+  const openSelectedPermissions = () => {
+    if (selectedItems.length === 1) {
+      const selected = selectedItems[0];
+      if (selected.type === 'folder') {
+        setSharingFolder(selected);
+      } else {
+        setPermFile({ id: selected.id, original_name: selected.name });
+      }
+      return;
+    }
+
+    setPermFiles(selectedItems);
+  };
+
+  const openNewFolderModal = () => {
+    setNewFolderName('');
+    setNewFolderModal(true);
+  };
+
+  const createFolder = async (e) => {
+    e.preventDefault();
+    const name = newFolderName.trim();
+    if (!name) return;
+
+    setCreatingFolder(true);
+    try {
+      await api.post('/folders', { name, parentId: parent });
+      toast.success(`Folder "${name}" created`);
+      setNewFolderModal(false);
+      load();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setCreatingFolder(false);
+    }
+  };
+
+  const uploadFiles = async (selectedFiles, folderId = parent) => {
+    const files = Array.from(selectedFiles || []);
+    if (!files.length) return;
+    const fd = new FormData();
+    files.forEach((f) => fd.append('paths', f.webkitRelativePath || f.name));
+    files.forEach((f) => fd.append('files', f));
+
+    const measureUploadSpeed = createSpeedMeter();
+    setUploadProgress({ percent: 0, loaded: 0, total: 1, count: files.length, speed: null });
+
+    try {
+      await api.post('/files/upload', fd, {
+        params: { folderId },
+        onUploadProgress: (pe) => {
+          if (pe.total) {
+            const percent = Math.round((pe.loaded * 100) / pe.total);
+            const speed = measureUploadSpeed(pe.loaded);
+            setUploadProgress({
+              percent,
+              loaded: pe.loaded,
+              total: pe.total,
+              count: files.length,
+              speed,
+            });
+          }
+        },
+      });
+      toast.success(`Successfully uploaded ${files.length} ${files.length === 1 ? 'file' : 'files'}`);
+      load();
+      loadStorageUsage();
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setTimeout(() => setUploadProgress(null), 800);
+    }
+  };
+
+  const upload = (e) => {
+    uploadFiles(e.target.files);
+    e.target.value = '';
+  };
+
+  const downloadBlob = (blob, name) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const readDownloadError = async (error) => {
+    const responseData = error.response?.data;
+    if (responseData instanceof Blob) {
+      try {
+        const body = JSON.parse(await responseData.text());
+        return body.error || errMsg(error);
+      } catch {
+        return errMsg(error);
+      }
+    }
+    return responseData?.error || error.message || errMsg(error);
+  };
+
+  const hasDraggedFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (hasDraggedFiles(e) && canWrite) uploadFiles(e.dataTransfer.files);
+  };
+
+  const handleFolderDragOver = (e, folder) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = folder.access === 'read_write' ? 'copy' : 'none';
+  };
+
+  const handleFolderDrop = (e, folder) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (folder.access !== 'read_write') {
+      toast.error('Read & write access is required to upload to this folder');
+      return;
+    }
+    uploadFiles(e.dataTransfer.files, folder.id);
+  };
+
+  const download = async (file, notify = true, streamToDisk = false) => {
+    const knownSize = Number(file.size) || 0;
+    const measureDownloadSpeed = createSpeedMeter();
+    let saveFileHandlePromise = null;
+    if (streamToDisk && window.isSecureContext && typeof window.showSaveFilePicker === 'function') {
+      try {
+        saveFileHandlePromise = window.showSaveFilePicker({ suggestedName: file.original_name });
+      } catch (error) {
+        if (error.name === 'AbortError') return null;
+        if (notify) toast.error(error.message || 'Unable to open the save dialog');
+        return error.message || 'Unable to open the save dialog';
+      }
+    }
+
+    setDownloadProgress({
+      fileId: file.id,
+      name: file.original_name,
+      loaded: 0,
+      total: knownSize,
+      percent: knownSize ? 0 : null,
+      speed: null,
+    });
+    try {
+      if (notify) toast.info(`Preparing download: ${file.original_name}…`);
+      if (saveFileHandlePromise) {
+        const fileHandle = await saveFileHandlePromise;
+        const token = localStorage.getItem('token');
+        const response = await fetch(api.getUri({ url: `/files/${file.id}/download` }), {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+
+        if (response.status === 401) {
+          localStorage.removeItem('token');
+          location.href = '/login';
+          throw new Error('Authentication required');
+        }
+        if (!response.ok) {
+          const contentType = response.headers.get('content-type') || '';
+          if (contentType.includes('application/json')) {
+            const body = await response.json();
+            throw new Error(body.error || `Download failed (${response.status})`);
+          }
+          throw new Error(`Download failed (${response.status})`);
+        }
+        if (!response.body) throw new Error('Streaming downloads are not supported by this browser');
+
+        const total = Number(response.headers.get('content-length')) || knownSize;
+        const reader = response.body.getReader();
+        const writable = await fileHandle.createWritable();
+        let loaded = 0;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            await writable.write(value);
+            loaded += value.byteLength;
+            const speed = measureDownloadSpeed(loaded);
+            setDownloadProgress({
+              fileId: file.id,
+              name: file.original_name,
+              loaded,
+              total,
+              percent: total ? Math.min(100, Math.round((loaded * 100) / total)) : null,
+              speed,
+            });
+          }
+          await writable.close();
+        } catch (error) {
+          await reader.cancel();
+          await writable.abort();
+          throw error;
+        }
+
+        setDownloadProgress({
+          fileId: file.id,
+          name: file.original_name,
+          loaded,
+          total: total || loaded,
+          percent: 100,
+          speed: measureDownloadSpeed(loaded),
+        });
+        if (notify) toast.success(`Downloaded: ${file.original_name}`);
+        return null;
+      }
+
+      const res = await api.get(`/files/${file.id}/download`, {
+        responseType: 'blob',
+        onDownloadProgress: (event) => {
+          const total = event.total || knownSize;
+          const speed = measureDownloadSpeed(event.loaded);
+          setDownloadProgress({
+            fileId: file.id,
+            name: file.original_name,
+            loaded: event.loaded,
+            total,
+            percent: total ? Math.min(100, Math.round((event.loaded * 100) / total)) : null,
+            speed,
+          });
+        },
+      });
+      const downloadedSize = res.data.size || knownSize;
+      setDownloadProgress({
+        fileId: file.id,
+        name: file.original_name,
+        loaded: downloadedSize,
+        total: downloadedSize,
+        percent: 100,
+        speed: measureDownloadSpeed(downloadedSize),
+      });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.original_name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (notify) toast.success(`Downloaded: ${file.original_name}`);
+      return null;
+    } catch (err) {
+      if (err.name === 'AbortError') return null;
+      const message = err.response?.data?.error || err.message || errMsg(err);
+      if (notify) toast.error(message);
+      return message;
+    } finally {
+      setTimeout(() => {
+        setDownloadProgress((current) => current?.fileId === file.id ? null : current);
+      }, 800);
+    }
+  };
+
+  const downloadSelected = async () => {
+    const files = selectedItems.filter((item) => item.type === 'file');
+    if (!files.length || bulkDownloading) return;
+
+    setBulkDownloading(true);
+    if (files.length === 1) {
+      const errorMessage = await download(files[0], false);
+      setBulkDownloading(false);
+      if (errorMessage) toast.error(errorMessage);
+      else toast.success(`Downloaded: ${files[0].name}`);
+      return;
+    }
+
+    const measureDownloadSpeed = createSpeedMeter();
+    setDownloadProgress({
+      fileId: 'zip-download',
+      name: `${files.length} selected files`,
+      loaded: 0,
+      total: 0,
+      percent: null,
+      speed: null,
+    });
+    try {
+      const response = await api.post('/files/download-zip', {
+        fileIds: files.map((file) => file.id),
+      }, {
+        responseType: 'blob',
+        onDownloadProgress: (event) => {
+          const total = event.total || 0;
+          setDownloadProgress({
+            fileId: 'zip-download',
+            name: `${files.length} selected files`,
+            loaded: event.loaded,
+            total,
+            percent: total ? Math.min(100, Math.round((event.loaded * 100) / total)) : null,
+            speed: measureDownloadSpeed(event.loaded),
+          });
+        },
+      });
+      downloadBlob(response.data, 'files.zip');
+      toast.success(`Downloaded ${files.length} selected files as a ZIP`);
+    } catch (error) {
+      toast.error(await readDownloadError(error));
+    } finally {
+      setBulkDownloading(false);
+      setDownloadProgress((current) => current?.fileId === 'zip-download' ? null : current);
+    }
+  };
+
+  const compressSelected = async () => {
+    if (!selectedItems.length || compressing) return;
+    setCompressing(true);
+    try {
+      const { data: result } = await api.post('/files/compress', {
+        items: selectedItems.map(({ type, id }) => ({ type, id })),
+        folderId: parent,
+      });
+      toast.success(`Created ${result.file.original_name}`);
+      setSelectedItems([]);
+      load();
+      loadStorageUsage();
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setCompressing(false);
+    }
+  };
+
+  const extractArchive = async (file) => {
+    try {
+      const { data: result } = await api.post(`/files/${file.id}/extract`);
+      toast.success(`Extracted ${file.original_name} to ${result.folder.name}`);
+      load();
+      loadStorageUsage();
+    } catch (error) {
+      toast.error(errMsg(error));
+    }
+  };
+
+  const executeDelete = async () => {
+    if (!deleteConfirm) return;
+    setDeleting(true);
+    const failures = [];
+    for (const item of deleteConfirm.items) {
+      try {
+        await api.delete(`/${item.type === 'file' ? 'files' : 'folders'}/${item.id}`);
+      } catch (e) {
+        failures.push({ ...item, error: errMsg(e) });
+      }
+    }
+    setDeleting(false);
+    setDeleteConfirm(null);
+    setSelectedItems(failures);
+    if (deleteConfirm.items.length > failures.length) {
+      load();
+      loadStorageUsage();
+    }
+
+    if (failures.length) {
+      const deletedCount = deleteConfirm.items.length - failures.length;
+      toast.error(
+        `${deletedCount} deleted, ${failures.length} failed. ${failures[0].name}: ${failures[0].error}`
+      );
+    } else {
+      toast.success(`Deleted ${deleteConfirm.items.length} selected ${deleteConfirm.items.length === 1 ? 'item' : 'items'}`);
+    }
+  };
+
+  const openRename = (item) => {
+    setRenameItem(item);
+    setRenameName(item.name);
+  };
+
+  const rename = async (e) => {
+    e.preventDefault();
+    const name = renameName.trim();
+    if (!renameItem || !name) return;
+    setRenaming(true);
+    try {
+      await api.post(`/${renameItem.type === 'file' ? 'files' : 'folders'}/${renameItem.id}/rename`, { name });
+      toast.success(`${renameItem.type === 'file' ? 'File' : 'Folder'} renamed`);
+      setRenameItem(null);
+      setSelectedItems([]);
+      load();
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setRenaming(false);
+    }
+  };
+
+  const deleteItems = deleteConfirm?.items || [];
+  const deleteFileCount = deleteItems.filter((item) => item.type === 'file').length;
+  const deleteFolderCount = deleteItems.filter((item) => item.type === 'folder').length;
+  const deleteSummary = [
+    deleteFileCount ? `${deleteFileCount} file${deleteFileCount === 1 ? '' : 's'}` : '',
+    deleteFolderCount ? `${deleteFolderCount} folder${deleteFolderCount === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).join(' and ');
+  const detailRows = detailsItem ? [
+    ['Type', detailsItem.type === 'folder' ? 'Folder' : 'File'],
+    ['Size', detailsItem.type === 'file' ? fmtSize(detailsItem.size) : '—'],
+    ['Content type', detailsItem.type === 'file' ? detailsItem.mime || 'Unknown' : '—'],
+    ['Owner', detailsItem.type === 'file' ? detailsItem.uploaded_by || '—' : '—'],
+    ['Access', accessLabels[detailsItem.access] || detailsItem.access || '—'],
+    ['Location', detailsItem.type === 'folder'
+      ? detailsItem.disk_path || '—'
+      : data.current?.name || '—'],
+    ['Created', detailsItem.created_at ? new Date(`${detailsItem.created_at.replace(' ', 'T')}Z`).toLocaleString() : '—'],
+  ] : [];
+
+  return (
+    <div className="browser-page">
+      <div className="browser-heading">
+        <div>
+          <div className="crumbs">
+            <a onClick={() => setParent(null)} className="crumb-link">All files</a>
+            {data.breadcrumbs.map((b) => (
+              <span key={b.id} className="crumb-segment">
+                <span aria-hidden="true">/</span>
+                <a onClick={() => setParent(b.id)} className="crumb-link">{b.name}</a>
+              </span>
+            ))}
+          </div>
+          <h1>{data.current?.name || 'All team files'}</h1>
+          <p className="browser-description">
+            {data.current
+              ? 'Files and folders shared with your team.'
+              : 'Browse the team folders you have permission to access.'}
+            {parent && <span className="crumb-badge">{accessLabels[data.access] || 'Access'}</span>}
+          </p>
+        </div>
+        <div className="browser-actions">
+          {canCreateFolders && (
+            <button className="btn-secondary" onClick={openNewFolderModal}>＋ New folder</button>
+          )}
+          {canWrite && (
+            <>
+              <button className="btn-primary" onClick={() => fileInput.current?.click()}>
+                <span aria-hidden="true">↑</span> Upload files
+              </button>
+              <button className="btn-secondary" onClick={() => folderInput.current?.click()}>
+                Upload folder
+              </button>
+            </>
+          )}
+          {data.canManage && data.current && (
+            <button className="btn-share" onClick={() => setSharingFolder(data.current)}>
+              Share folder
+            </button>
+          )}
+          {canWrite && (
+            <>
+              <input ref={fileInput} type="file" multiple hidden onChange={upload} />
+              <input
+                ref={folderInput}
+                type="file"
+                webkitdirectory=""
+                directory=""
+                multiple
+                hidden
+                onChange={upload}
+              />
+            </>
+          )}
+        </div>
+      </div>
+
+      {storageUsage && (
+        <div className="storage-usage-card" aria-label="Your storage usage">
+          <strong>Your storage</strong>
+          <span>{fmtSize(storageUsage.usedBytes)} used of {fmtSize(storageUsage.limitBytes)}</span>
+          <div className="storage-usage-track" role="progressbar"
+            aria-label="Personal storage used"
+            aria-valuemin="0"
+            aria-valuemax={storageUsage.limitBytes}
+            aria-valuenow={storageUsage.usedBytes}>
+            <div
+              className="storage-usage-fill"
+              style={{ width: `${storageUsage.limitBytes
+                ? Math.min((storageUsage.usedBytes / storageUsage.limitBytes) * 100, 100)
+                : storageUsage.usedBytes ? 100 : 0}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Upload Progress Bar */}
+      {uploadProgress && (
+        <div className="upload-progress-box">
+          <div className="progress-info">
+            <span>
+              Uploading {uploadProgress.count} {uploadProgress.count === 1 ? 'file' : 'files'}
+            </span>
+            <span>
+              {fmtSize(uploadProgress.loaded)} / {fmtSize(uploadProgress.total)} ({uploadProgress.percent}%)
+            </span>
+          </div>
+          <div className="progress-speed">Upload speed: {formatTransferSpeed(uploadProgress.speed)}</div>
+          <div className="progress-track">
+            <div
+              className="progress-fill"
+              style={{ width: `${uploadProgress.percent}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {downloadProgress && (
+        <div className="upload-progress-box">
+          <div className="progress-info">
+            <span>Downloading {downloadProgress.name}</span>
+            <span>
+              {downloadProgress.total
+                ? `${fmtSize(downloadProgress.loaded)} / ${fmtSize(downloadProgress.total)} (${downloadProgress.percent}%)`
+                : `${fmtSize(downloadProgress.loaded)} downloaded`}
+            </span>
+          </div>
+          <div className="progress-speed">Download speed: {formatTransferSpeed(downloadProgress.speed)}</div>
+          <div
+            className="progress-track"
+            role="progressbar"
+            aria-label={`Downloading ${downloadProgress.name}`}
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow={downloadProgress.percent ?? undefined}
+          >
+            <div
+              className={`progress-fill${downloadProgress.percent === null ? ' indeterminate' : ''}`}
+              style={{ width: downloadProgress.percent === null ? '35%' : `${downloadProgress.percent}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {error && <p className="error-alert">{error}</p>}
+
+      {/* Folder Contents Table */}
+      <div className="browser-toolbar">
+        <label className="browser-search">
+          <span aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            placeholder="Search files and folders"
+            aria-label="Search files and folders"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </label>
+        <div className="browser-toolbar-actions">
+          <span className="item-count">
+            {visibleFolders.length + visibleFiles.length} items
+          </span>
+          {selectedItems.length > 0 && (
+            <>
+              {selectedFileCount > 0 && (
+                <button
+                  className="btn-secondary btn-small"
+                  onClick={downloadSelected}
+                  disabled={bulkDownloading || !!downloadProgress}
+                  title={selectedFileCount === 1 ? 'Download the selected file' : 'Download selected files together as a ZIP'}
+                >
+                  {bulkDownloading
+                    ? 'Preparing download…'
+                    : selectedFileCount === 1
+                      ? 'Download selected file'
+                      : `Download as ZIP (${selectedFileCount})`}
+                </button>
+              )}
+              {canWrite && selectedItems.length > 0 && (
+                <button
+                  className="btn-secondary btn-small"
+                  onClick={compressSelected}
+                  disabled={compressing}
+                >
+                  {compressing ? 'Compressing…' : `Compress selected (${selectedItems.length})`}
+                </button>
+              )}
+              {canManageSelectedPermissions &&
+                (selectedItems.length === 1 || selectedItems.every((item) => item.type === 'file')) && (
+                <button
+                  className="btn-share btn-small"
+                  onClick={openSelectedPermissions}
+                >
+                  Permissions ({selectedItems.length === 1 ? 1 : selectedFileCount})
+                </button>
+              )}
+              {selectedCanWrite && (
+                <>
+                  <button
+                    className="btn-secondary btn-small"
+                    onClick={() => setMoveItems(selectedItems)}
+                  >
+                    Move selected ({selectedItems.length})
+                  </button>
+                  <button
+                    className="btn-danger btn-small"
+                    onClick={() => setDeleteConfirm({ items: selectedItems })}
+                  >
+                    Delete selected ({selectedItems.length})
+                  </button>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      {canWrite && (
+        <div
+          className="drop-zone"
+          onDragOver={(e) => {
+            if (hasDraggedFiles(e)) {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+            }
+          }}
+          onDrop={handleDrop}
+        >
+          <span className="drop-zone-icon" aria-hidden="true">↑</span>
+          <span>
+            Drop files here to upload, or <button type="button" onClick={() => fileInput.current?.click()}>browse files</button>
+            {' '}or <button type="button" onClick={() => folderInput.current?.click()}>choose a folder</button>
+          </span>
+        </div>
+      )}
+      <div
+        className="table-wrapper browser-table-wrapper"
+        onDragOver={(e) => {
+          if (hasDraggedFiles(e) && canWrite) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+          }
+        }}
+        onDrop={canWrite ? handleDrop : undefined}
+      >
+        <table>
+          <thead>
+            <tr>
+              <th className="selection-cell">
+                <input
+                  ref={selectAllRef}
+                  className="selection-checkbox"
+                  type="checkbox"
+                  aria-label="Select all files and folders that you can access"
+                  checked={selectableItems.length > 0 && selectedVisibleCount === selectableItems.length}
+                  disabled={!selectableItems.length}
+                  onChange={(e) => toggleAllVisible(e.target.checked)}
+                />
+              </th>
+              <th className="file-name-heading">Name</th>
+              <th>Owner</th>
+              <th>Size</th>
+              <th>Access</th>
+              <th className="file-actions-heading">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {/* Subfolders */}
+            {visibleFolders.map((f) => {
+              const canDeleteFolder = f.access === 'read_write' && !!f.parent_id;
+              const key = `folder:${f.id}`;
+              return (
+              <tr
+                key={`d${f.id}`}
+                className="folder-row"
+                onDragOver={(e) => handleFolderDragOver(e, f)}
+                onDrop={(e) => handleFolderDrop(e, f)}
+              >
+                <td className="selection-cell">
+                  <input
+                    className="selection-checkbox"
+                    type="checkbox"
+                    aria-label={`Select folder ${f.name}`}
+                    checked={selectedKeys.has(key)}
+                    disabled={!canDeleteFolder}
+                    onChange={(e) => toggleSelection({
+                      key,
+                      id: f.id,
+                      type: 'folder',
+                      name: f.name,
+                      team_id: f.team_id,
+                      access: f.access,
+                      canWrite: true,
+                    }, e.target.checked)}
+                  />
+                </td>
+                <td>
+                  <a onClick={() => setParent(f.id)} className="folder-item-link">
+                    <span className="item-type-icon folder-type-icon" aria-hidden="true">▰</span>
+                    <strong>{f.name}</strong>
+                  </a>
+                </td>
+                <td className="muted-cell">Folder</td>
+                <td className="muted-cell">—</td>
+                <td>
+                  <span className={`badge access-badge ${f.access === 'read_write' ? 'badge-success' : 'badge-info'}`}>
+                    {accessLabels[f.access] || f.access}
+                  </span>
+                </td>
+                <td className="file-actions-heading">
+                  <button
+                    className="btn-secondary btn-small"
+                    onClick={() => setDetailsItem({ ...f, type: 'folder' })}
+                  >
+                    Details
+                  </button>
+                  {user?.role === 'admin' && f.parent_id && (
+                      <button
+                        className="btn-secondary btn-small"
+                        onClick={() => openRename({ id: f.id, name: f.name, type: 'folder' })}
+                      >
+                        Rename
+                      </button>
+                  )}
+                </td>
+              </tr>
+            );
+            })}
+
+            {/* Files */}
+            {visibleFiles.map((file) => {
+              const fileCanWrite = file.access === 'read_write';
+              const key = `file:${file.id}`;
+
+              return (
+                <tr key={`f${file.id}`} className="file-row">
+                  <td className="selection-cell">
+                    <input
+                      className="selection-checkbox"
+                      type="checkbox"
+                      aria-label={`Select file ${file.original_name}`}
+                      checked={selectedKeys.has(key)}
+                      onChange={(e) => toggleSelection({
+                        key,
+                        id: file.id,
+                        type: 'file',
+                        name: file.original_name,
+                        original_name: file.original_name,
+                        size: file.size,
+                        team_id: data.current?.team_id,
+                        access: file.access,
+                        canWrite: fileCanWrite,
+                      }, e.target.checked)}
+                    />
+                  </td>
+                  <td>
+                    <span className="item-type-icon document-type-icon" aria-hidden="true">▤</span>
+                    <span className="file-name">{file.original_name}</span>
+                  </td>
+                  <td>{file.uploaded_by || '—'}</td>
+                  <td>{fmtSize(file.size)}</td>
+                  <td>
+                    <span className={`badge access-badge ${fileCanWrite ? 'badge-success' : 'badge-info'}`}>
+                      {accessLabels[file.access] || file.access}
+                    </span>
+                  </td>
+                  <td className="file-actions-heading">
+                    <button
+                      className="btn-secondary btn-small"
+                      onClick={() => setDetailsItem({ ...file, type: 'file' })}
+                    >
+                      Details
+                    </button>
+                    <button
+                      className="btn-secondary btn-small"
+                      onClick={() => download(file, true, true)}
+                      disabled={!!downloadProgress}
+                      title="Stream this file directly to disk when supported by your browser"
+                    >
+                      Download
+                    </button>
+                    {file.original_name.toLowerCase().endsWith('.zip') && fileCanWrite && canWrite && (
+                      <button
+                        className="btn-secondary btn-small"
+                        onClick={() => extractArchive(file)}
+                      >
+                        Extract
+                      </button>
+                    )}
+                    {user?.role === 'admin' && (
+                      <button
+                        className="btn-secondary btn-small"
+                        onClick={() => openRename({ id: file.id, name: file.original_name, type: 'file' })}
+                      >
+                        Rename
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+
+            {!visibleFolders.length && !visibleFiles.length && (
+              <tr>
+                <td colSpan="6" className="center-text empty-row">
+                  {normalizedSearch
+                    ? 'No files or folders match your search.'
+                    : parent ? 'This folder is empty.' : 'No folders have been shared with you yet.'}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Share Folder Dialog */}
+      {sharingFolder && (
+        <FolderPermissionsDialog
+          folder={sharingFolder}
+          onClose={() => {
+            setSharingFolder(null);
+            load();
+          }}
+        />
+      )}
+
+      {permFiles && (
+        <BulkFilePermissionsDialog
+          files={permFiles}
+          onClose={() => setPermFiles(null)}
+        />
+      )}
+
+      {/* Individual File Permissions Dialog */}
+      {permFile && data.current && (
+        <FilePermissionsDialog
+          file={permFile}
+          folder={data.current}
+          onClose={() => {
+            setPermFile(null);
+            load();
+          }}
+        />
+      )}
+
+      {/* Move Confirmation Dialog */}
+      {moveItems && (
+        <MoveModal
+          items={moveItems}
+          onClose={() => setMoveItems(null)}
+          onMoved={() => {
+            setSelectedItems([]);
+            load();
+          }}
+        />
+      )}
+
+      {detailsItem && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(e) => {
+          if (e.target === e.currentTarget) setDetailsItem(null);
+        }}>
+          <div className="modal-box">
+            <div className="modal-header">
+              <h3>{detailsItem.name || detailsItem.original_name}</h3>
+              <button className="btn-close" onClick={() => setDetailsItem(null)} aria-label="Close">×</button>
+            </div>
+            <dl className="file-details">
+              {detailRows.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="modal-actions">
+              <button className="btn-secondary" onClick={() => setDetailsItem(null)}>Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteConfirm && (
+        <div className="modal-backdrop">
+          <div className="modal-box">
+            <h3>
+              {deleteConfirm.items.length === 1
+                ? 'Confirm Deletion'
+                : `Delete ${deleteConfirm.items.length} selected items?`}
+            </h3>
+            <p>Permanently delete <strong>{deleteSummary}</strong>?</p>
+            {deleteFolderCount > 0 && (
+              <p className="confirmation-warning">
+                ⚠️ All files and subfolders inside will also be permanently deleted from the disk!
+              </p>
+            )}
+            <div className="modal-actions">
+              <button className="btn-secondary" onClick={() => setDeleteConfirm(null)} disabled={deleting}>
+                Cancel
+              </button>
+              <button className="btn-danger" onClick={executeDelete} disabled={deleting}>
+                {deleting ? 'Deleting…' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {newFolderModal && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(e) => {
+          if (e.target === e.currentTarget && !creatingFolder) setNewFolderModal(false);
+        }}>
+          <form className="modal-box" onSubmit={createFolder}>
+            <div className="modal-header">
+              <h3>Create new folder</h3>
+              <button
+                type="button"
+                className="btn-close"
+                onClick={() => setNewFolderModal(false)}
+                disabled={creatingFolder}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <input
+              type="text"
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder="Folder name"
+              aria-label="Folder name"
+              autoFocus
+              disabled={creatingFolder}
+              style={{ width: '100%', marginTop: 12 }}
+            />
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setNewFolderModal(false)}
+                disabled={creatingFolder}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary" disabled={!newFolderName.trim() || creatingFolder}>
+                {creatingFolder ? 'Creating…' : 'Create folder'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {renameItem && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(e) => {
+          if (e.target === e.currentTarget && !renaming) setRenameItem(null);
+        }}>
+          <form className="modal-box" onSubmit={rename}>
+            <div className="modal-header">
+              <h3>Rename {renameItem.type}</h3>
+              <button
+                type="button"
+                className="btn-close"
+                onClick={() => setRenameItem(null)}
+                disabled={renaming}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <label style={{ display: 'block', marginTop: 12 }}>
+              <span style={{ display: 'block', marginBottom: 6 }}>Name</span>
+              <input
+                autoFocus
+                maxLength="150"
+                value={renameName}
+                onChange={(e) => setRenameName(e.target.value)}
+                disabled={renaming}
+                style={{ width: '100%' }}
+              />
+            </label>
+            <div className="modal-actions">
+              <button type="button" className="btn-secondary" onClick={() => setRenameItem(null)} disabled={renaming}>
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary" disabled={renaming || !renameName.trim()}>
+                {renaming ? 'Renaming…' : 'Rename'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

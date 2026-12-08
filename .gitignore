@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Build artifacts
+dist/
+
+# Local databases & uploads
+backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm
+
+# Environment files
+backend/.env
+
+# Logs
+*.log
+

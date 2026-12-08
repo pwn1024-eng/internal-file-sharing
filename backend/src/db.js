@@ -1,0 +1,173 @@
+const Database = require('better-sqlite3');
+const fs = require('fs');
+const path = require('path');
+const { DB_PATH, STORAGE_ROOT } = require('./config');
+
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+fs.mkdirSync(STORAGE_ROOT, { recursive: true });
+
+const db = new Database(DB_PATH);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+// 1. Initial table creation
+db.exec(`
+CREATE TABLE IF NOT EXISTS teams (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  slug TEXT NOT NULL UNIQUE,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'intern'
+    CHECK (role IN ('admin','infra','reporting_manager','team_lead','senior','junior','intern')),
+  team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
+  storage_limit_bytes INTEGER,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','active','disabled')),
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS folders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  parent_id INTEGER REFERENCES folders(id) ON DELETE CASCADE,
+  team_id INTEGER REFERENCES teams(id) ON DELETE CASCADE,
+  disk_path TEXT NOT NULL UNIQUE,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  original_name TEXT NOT NULL,
+  stored_name TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  mime TEXT,
+  encrypted INTEGER NOT NULL DEFAULT 0,
+  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS folder_permissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  access TEXT NOT NULL CHECK (access IN ('read','read_write')),
+  granted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (folder_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS file_permissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  access TEXT NOT NULL CHECK (access IN ('read','read_write','none')),
+  granted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (file_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS role_policies (
+  role TEXT PRIMARY KEY CHECK (role IN ('reporting_manager','team_lead','senior','junior','intern')),
+  max_access TEXT NOT NULL CHECK (max_access IN ('read','read_write'))
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  action TEXT NOT NULL,
+  detail TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_folders_parent ON folders(parent_id);
+CREATE INDEX IF NOT EXISTS idx_files_folder ON files(folder_id);
+CREATE INDEX IF NOT EXISTS idx_perm_user ON folder_permissions(user_id);
+CREATE INDEX IF NOT EXISTS idx_file_perm_user ON file_permissions(user_id);
+CREATE INDEX IF NOT EXISTS idx_file_perm_file ON file_permissions(file_id);
+`);
+
+// 2. Schema migrations for existing databases
+try {
+  const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get()?.sql || '';
+  const userColumns = db.prepare("PRAGMA table_info(users)").all();
+  if (!userColumns.some((column) => column.name === 'storage_limit_bytes')) {
+    db.exec('ALTER TABLE users ADD COLUMN storage_limit_bytes INTEGER');
+  }
+  if (!db.prepare('PRAGMA table_info(files)').all().some((column) => column.name === 'encrypted')) {
+    db.exec('ALTER TABLE files ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!usersSql.includes('reporting_manager')) {
+    db.pragma('foreign_keys = OFF');
+    db.exec(`
+      CREATE TABLE users_migrated (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'intern'
+          CHECK (role IN ('admin','infra','reporting_manager','team_lead','senior','junior','intern')),
+        team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
+        storage_limit_bytes INTEGER,
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending','active','disabled')),
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO users_migrated (id, username, email, password_hash, role, team_id, storage_limit_bytes, status, created_at)
+        SELECT id, username, email, password_hash, role, team_id, NULL, status, created_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_migrated RENAME TO users;
+    `);
+    db.pragma('foreign_keys = ON');
+  }
+} catch (err) {
+  console.error('Users table migration note:', err.message);
+}
+
+try {
+  const policiesSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='role_policies'").get()?.sql || '';
+  if (!policiesSql.includes('reporting_manager')) {
+    db.pragma('foreign_keys = OFF');
+    db.exec(`
+      CREATE TABLE role_policies_migrated (
+        role TEXT PRIMARY KEY CHECK (role IN ('reporting_manager','team_lead','senior','junior','intern')),
+        max_access TEXT NOT NULL CHECK (max_access IN ('read','read_write'))
+      );
+      INSERT OR IGNORE INTO role_policies_migrated SELECT * FROM role_policies;
+      DROP TABLE role_policies;
+      ALTER TABLE role_policies_migrated RENAME TO role_policies;
+    `);
+    db.pragma('foreign_keys = ON');
+  }
+} catch (err) {
+  console.error('Role policies migration note:', err.message);
+}
+
+// 3. Default policy seeds
+db.exec(`
+INSERT OR IGNORE INTO role_policies (role, max_access) VALUES
+  ('reporting_manager','read_write'),
+  ('team_lead','read_write'),
+  ('senior','read_write'),
+  ('junior','read'),
+  ('intern','read');
+
+INSERT OR IGNORE INTO app_settings (key, value) VALUES
+  ('cross_team_sharing_enabled','true'),
+  ('user_storage_limit_bytes','1073741824');
+`);
+
+module.exports = db;

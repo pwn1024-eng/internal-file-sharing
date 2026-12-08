@@ -1,0 +1,26 @@
+services:
+  fileshare:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: file-share:latest
+    container_name: file-share-app
+    restart: unless-stopped
+    ports:
+      - "100:100"
+      - "101:101"
+    env_file:
+      - ./backend/.env
+    environment:
+      - NODE_ENV=production
+      - PORT=101
+      - DB_PATH=/app/backend/data/app.db
+      - STORAGE_ROOT=/app/backend/storage
+      - MAX_FILE_MB=10240
+    volumes:
+      - fileshare_data:/app/backend/data
+      - fileshare_storage:/app/backend/storage
+
+volumes:
+  fileshare_data:
+  fileshare_storage:
