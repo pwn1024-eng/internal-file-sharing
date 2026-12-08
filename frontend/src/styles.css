@@ -517,42 +517,102 @@ tr:hover td {
 }
 
 .move-dialog {
-  width: min(900px, 95vw);
+  width: min(790px, 95vw);
   padding: 0;
   overflow: hidden;
-  border: 1px solid #d5d9df;
-  border-radius: 10px;
+  border: 1px solid #364d6c;
+  border-radius: 6px;
+  background: #22344f;
+  color: #e6edf7;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 
 .move-dialog-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
-  padding: 22px 26px 18px;
-  border-bottom: 1px solid #e5e7eb;
+  padding: 12px 16px;
+  border-bottom: 1px solid #3a506e;
+  background: #192940;
+}
+
+.move-dialog-controls,
+.move-dialog-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.move-back-button {
+  padding: 6px 4px;
+  background: transparent;
+  color: #aabbd1;
+  font-size: 13px;
+}
+
+.move-back-button:hover:not(:disabled) {
+  background: transparent;
+  color: #fff;
+}
+
+.move-back-button span {
+  margin-right: 4px;
+  font-size: 18px;
+  vertical-align: -1px;
+}
+
+.move-confirm-button {
+  min-height: 36px;
+  padding: 7px 15px;
+  border-radius: 3px;
+  background: #0785e5;
+  font-size: 13px;
+}
+
+.move-dialog .move-confirm-button:hover:not(:disabled) {
+  background: #1596f5;
+}
+
+.move-window-close {
+  padding: 2px 6px;
+  background: transparent;
+  color: #9aabc1;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.move-window-close:hover:not(:disabled) {
+  background: #30425b;
+  color: #fff;
 }
 
 .move-dialog-title {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .move-dialog-icon {
-  font-size: 23px;
-  line-height: 1.3;
+  font-size: 20px;
 }
 
 .move-dialog-title h3 {
   margin: 0;
-  font-size: 20px;
+  color: #f0f5fc;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .move-dialog-title p {
-  margin: 4px 0 0;
-  color: #64748b;
-  font-size: 14px;
+  max-width: 340px;
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: #9fb0c6;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .move-browser {
@@ -560,19 +620,20 @@ tr:hover td {
   grid-template-columns: 200px minmax(0, 1fr);
   min-height: 300px;
   max-height: min(52vh, 470px);
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid #3a506e;
+  background: #253a58;
 }
 
 .move-sidebar {
-  padding: 18px 12px;
+  padding: 14px 10px;
   overflow-y: auto;
-  background: #f3f4f6;
-  border-right: 1px solid #e5e7eb;
+  background: #1e304a;
+  border-right: 1px solid #3a506e;
 }
 
 .move-sidebar-label {
   padding: 0 10px 9px;
-  color: #7b8491;
+  color: #8297b2;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -588,7 +649,7 @@ tr:hover td {
   overflow: hidden;
   border-radius: 6px;
   background: transparent;
-  color: #374151;
+  color: #bac8d9;
   text-align: left;
   white-space: nowrap;
 }
@@ -599,17 +660,17 @@ tr:hover td {
 }
 
 .move-sidebar-item:hover:not(:disabled) {
-  background: #e8ebef;
+  background: #293e5b;
 }
 
 .move-sidebar-item.is-active {
-  background: #dce8f8;
-  color: #123f78;
+  background: #315074;
+  color: #fff;
 }
 
 .move-folder-pane {
   min-width: 0;
-  padding: 18px 22px;
+  padding: 14px 18px;
   overflow-y: auto;
 }
 
@@ -620,109 +681,150 @@ tr:hover td {
   gap: 12px;
   min-height: 32px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid #405671;
 }
 
 .move-pane-heading .crumbs {
   min-width: 0;
   gap: 7px;
   flex-wrap: wrap;
+  color: #c3d0e0;
 }
 
 .move-breadcrumb {
   padding: 0;
   background: transparent;
-  color: #475569;
+  color: #9db4d0;
   font-size: 13px;
   font-weight: 500;
 }
 
 .move-breadcrumb:hover:not(:disabled) {
   background: transparent;
-  color: #004396;
+  color: #fff;
   text-decoration: underline;
 }
 
 .move-folder-count {
   flex-shrink: 0;
-  color: #7b8491;
+  color: #9aacc3;
   font-size: 12px;
 }
 
 .move-folder-table-head,
 .move-folder-row {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) 90px 92px;
+  grid-template-columns: minmax(120px, 1fr) 90px 36px;
   align-items: center;
   gap: 12px;
 }
 
 .move-folder-table-head {
   padding: 10px 9px;
-  color: #697586;
+  color: #94a9c2;
   font-size: 12px;
   font-weight: 600;
 }
 
 .move-folder-row {
-  min-height: 48px;
-  padding: 5px 9px;
-  border-bottom: 1px solid #edf0f3;
-  border-radius: 5px;
+  min-height: 52px;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-bottom-color: #354b68;
+  border-radius: 3px;
 }
 
 .move-folder-row:hover,
 .move-folder-row.is-selected {
-  background: #f0f5ff;
+  background: #2c4667;
+}
+
+.move-folder-row.is-selected {
+  border-color: #397bbd;
 }
 
 .move-folder-name {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
-  padding: 5px 0;
+  gap: 10px;
+  padding: 7px 3px;
   overflow: hidden;
   background: transparent;
-  color: #334155;
+  color: #e2eaf5;
   text-align: left;
 }
 
 .move-folder-name:hover:not(:disabled) {
   background: transparent;
-  color: #004396;
+  color: #fff;
+}
+
+.move-folder-name:disabled {
+  color: #8799b0;
 }
 
 .move-folder-name span:nth-child(2) {
+  flex: 0 0 auto;
+}
+
+.move-folder-name span:nth-child(3) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.move-folder-chevron {
-  margin-left: auto;
-  color: #8a94a3;
+.move-selection-mark {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid #71849e;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+}
+
+.move-selection-mark.is-selected {
+  border-color: #0785e5;
+  background: #0785e5;
+}
+
+.move-open-folder {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #4d6583;
+  border-radius: 3px;
+  background: #2b405e;
+  color: #c0cee0;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.move-open-folder:hover:not(:disabled) {
+  border-color: #6d8bab;
+  background: #385373;
 }
 
 .move-access {
-  color: #8a5a17;
+  color: #e2bd76;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .move-access.can-move {
-  color: #36734a;
-}
-
-.move-folder-row > button:last-child {
-  min-width: 76px;
-  padding: 7px 10px;
-  font-size: 12px;
+  color: #8bd1a2;
 }
 
 .move-empty-state,
 .move-permission-note {
   margin: 18px 8px;
-  color: #64748b;
+  color: #a7b7cb;
   font-size: 13px;
 }
 
@@ -741,13 +843,47 @@ tr:hover td {
 
 .move-dialog-footer {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
   gap: 10px;
-  padding: 18px 24px 22px;
+  padding: 12px 18px;
+  border-top: 1px solid #3a506e;
+  background: #1d2e47;
 }
 
-.move-dialog-footer button {
-  min-height: 40px;
+.move-destination-summary {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.move-destination-label {
+  color: #91a5bf;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.move-destination-summary strong {
+  overflow: hidden;
+  color: #e6edf7;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move-dialog .move-dialog-footer .btn-secondary {
+  min-height: 34px;
+  padding: 6px 13px;
+  border-color: #516783;
+  border-radius: 3px;
+  background: #2a405e;
+  color: #d4dfed;
+}
+
+.move-dialog .move-dialog-footer .btn-secondary:hover:not(:disabled) {
+  background: #354d6c;
 }
 
 /* Tab Bar */
@@ -1691,10 +1827,22 @@ body {
 
   .move-dialog-header {
     padding: 17px 18px 14px;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .move-dialog-controls,
+  .move-dialog-header-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .move-dialog-title h3 {
     font-size: 18px;
+  }
+
+  .move-dialog-title p {
+    max-width: min(58vw, 300px);
   }
 
   .move-browser {
@@ -1728,18 +1876,13 @@ body {
 
   .move-folder-table-head,
   .move-folder-row {
-    grid-template-columns: minmax(0, 1fr) 76px;
+    grid-template-columns: minmax(0, 1fr) 36px;
     gap: 8px;
   }
 
   .move-folder-table-head span:nth-child(2),
   .move-access {
     display: none;
-  }
-
-  .move-folder-row > button:last-child {
-    min-width: 70px;
-    padding: 7px 8px;
   }
 
   .move-confirmation {

@@ -421,14 +421,26 @@ function MoveModal({ items, onClose, onMoved }) {
       : !targetsById.has(folder.parent_id)
   ));
   const rootTargets = targets.filter((folder) => !targetsById.has(folder.parent_id));
-  const activeRootId = browsePath[0]?.id ?? null;
-  const targetFolderObj = targets.find((t) => String(t.id) === String(targetFolderId));
   const browsePath = [];
   let pathFolder = currentBrowseFolder;
   while (pathFolder) {
     browsePath.unshift(pathFolder);
     pathFolder = targetsById.get(pathFolder.parent_id);
   }
+  const activeRootId = browsePath[0]?.id ?? null;
+  const targetFolderObj = targets.find((t) => String(t.id) === String(targetFolderId));
+
+  const handleBack = () => {
+    if (!browseFolderId) {
+      onClose();
+      return;
+    }
+    setBrowseFolderId(
+      currentBrowseFolder && targetsById.has(currentBrowseFolder.parent_id)
+        ? currentBrowseFolder.parent_id
+        : null
+    );
+  };
 
   const handleMove = async () => {
     if (!targetFolderId) return;
@@ -461,20 +473,34 @@ function MoveModal({ items, onClose, onMoved }) {
     <div className="modal-backdrop">
       <div className="modal-box modal-wide move-dialog">
         <header className="move-dialog-header">
-          <div className="move-dialog-title">
-            <span className="move-dialog-icon" aria-hidden="true">📦</span>
-            <div>
-              <h3>Move {items.length === 1 ? 'Item' : `${items.length} Items`}</h3>
-              <p>
-                {items.length === 1
-                  ? <>Move <strong>“{items[0].name}”</strong> to a new folder.</>
-                  : `Move ${items.length} selected files and folders together.`}
-              </p>
+          <div className="move-dialog-controls">
+            <button type="button" className="move-back-button" onClick={handleBack} disabled={loading}>
+              <span aria-hidden="true">‹</span> Back
+            </button>
+            <div className="move-dialog-title">
+              <span className="move-dialog-icon" aria-hidden="true">📦</span>
+              <div>
+                <h3>Move {items.length === 1 ? 'Item' : `${items.length} Items`}</h3>
+                <p>
+                  {items.length === 1
+                    ? <>Moving <strong>“{items[0].name}”</strong></>
+                    : `Moving ${items.length} selected files and folders`}
+                </p>
+              </div>
             </div>
           </div>
-          <button className="btn-close" onClick={onClose} disabled={loading} aria-label="Close move dialog">
-            ×
-          </button>
+          <div className="move-dialog-header-actions">
+            <button
+              className="btn-primary move-confirm-button"
+              onClick={handleMove}
+              disabled={!targetFolderId || targetsLoading || loading || !targets.length}
+            >
+              {loading ? 'Moving…' : 'Confirm Move'}
+            </button>
+            <button className="move-window-close" onClick={onClose} disabled={loading} aria-label="Close move dialog">
+              ×
+            </button>
+          </div>
         </header>
 
         <div className="move-browser">
@@ -532,7 +558,7 @@ function MoveModal({ items, onClose, onMoved }) {
               <div className="move-folder-table-head">
                 <span>Name</span>
                 <span>Access</span>
-                <span>Destination</span>
+                <span aria-hidden="true" />
               </div>
               {visibleTargets.map((folder) => (
                 <div
@@ -542,25 +568,29 @@ function MoveModal({ items, onClose, onMoved }) {
                   <button
                     type="button"
                     className="move-folder-name"
-                    onClick={() => setBrowseFolderId(folder.id)}
-                    disabled={loading}
-                    title={`Browse ${folder.name}`}
+                    onClick={() => setTargetFolderId(String(folder.id))}
+                    disabled={!folder.canMoveInto || loading}
+                    aria-pressed={String(folder.id) === targetFolderId}
+                    title={folder.canMoveInto ? `Choose ${folder.name} as destination` : 'You have read-only access'}
                   >
+                    <span className={`move-selection-mark${String(folder.id) === targetFolderId ? ' is-selected' : ''}`} aria-hidden="true">
+                      {String(folder.id) === targetFolderId ? '✓' : ''}
+                    </span>
                     <span aria-hidden="true">📁</span>
                     <span>{folder.name}</span>
-                    <span className="move-folder-chevron" aria-hidden="true">›</span>
                   </button>
                   <span className={`move-access${folder.canMoveInto ? ' can-move' : ''}`}>
                     {folder.canMoveInto ? 'Can move' : 'Read only'}
                   </span>
                   <button
                     type="button"
-                    className={String(folder.id) === targetFolderId ? 'btn-primary' : 'btn-secondary'}
-                    onClick={() => setTargetFolderId(String(folder.id))}
-                    disabled={!folder.canMoveInto || loading}
-                    title={folder.canMoveInto ? 'Select this destination' : 'You have read-only access'}
+                    className="move-open-folder"
+                    onClick={() => setBrowseFolderId(folder.id)}
+                    disabled={loading}
+                    aria-label={`Open ${folder.name}`}
+                    title={`Open ${folder.name}`}
                   >
-                    {String(folder.id) === targetFolderId ? 'Selected' : 'Select'}
+                    ›
                   </button>
                 </div>
               ))}
@@ -583,20 +613,13 @@ function MoveModal({ items, onClose, onMoved }) {
           </section>
         </div>
 
-        {targetFolderObj && (
-          <p className="move-confirmation">
-            <span aria-hidden="true">⚠️</span>
-            Move {items.length === 1 ? 'this item' : 'these items'} into
-            <strong>“{targetFolderObj.name}”</strong>?
-          </p>
-        )}
-
         <footer className="move-dialog-footer">
+          <div className="move-destination-summary">
+            <span className="move-destination-label">Destination</span>
+            <strong>{targetFolderObj?.name || 'Choose a folder above'}</strong>
+          </div>
           <button className="btn-secondary" onClick={onClose} disabled={loading}>
             Cancel
-          </button>
-          <button className="btn-primary" onClick={handleMove} disabled={!targetFolderId || targetsLoading || loading || !targets.length}>
-            {loading ? 'Moving…' : 'Confirm Move'}
           </button>
         </footer>
       </div>

@@ -18,7 +18,7 @@ FROM node:22-bookworm-slim
 
 # Install Nginx, build essentials (for native addons like better-sqlite3), and curl
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    nginx \
+    nginx=1.22.1-9+deb12u12 \
     python3 \
     make \
     g++ \
