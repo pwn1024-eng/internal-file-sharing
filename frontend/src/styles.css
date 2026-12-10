@@ -2103,7 +2103,7 @@ select {
 
 .tab-btn.active,
 .sidebar-nav a.active {
-  background: linear-gradient(120deg, var(--accent-purple), var(--accent-violet));
+  background: linear-gradient(120deg, #7041c3, #5c39a6);
   color: #fff;
 }
 
@@ -2149,6 +2149,118 @@ html[data-theme='dark'] .file-name {
 html[data-theme='dark'] .table-wrapper table th,
 html[data-theme='dark'] .table-wrapper table td {
   border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .topbar-context,
+html[data-theme='dark'] .topbar-user,
+html[data-theme='dark'] .topbar-context strong,
+html[data-theme='dark'] .role-tag,
+html[data-theme='dark'] .workspace-card strong,
+html[data-theme='dark'] .workspace-role,
+html[data-theme='dark'] .storage-usage-card,
+html[data-theme='dark'] .storage-usage-card strong {
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .role-tag {
+  background: var(--surface-muted);
+}
+
+html[data-theme='dark'] .browser-search {
+  background: var(--surface-muted);
+  border-color: var(--border-color);
+  color: var(--text-secondary);
+}
+
+html[data-theme='dark'] .browser-search input {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] input::placeholder,
+html[data-theme='dark'] textarea::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+html[data-theme='dark'] .browser-table-wrapper th,
+html[data-theme='dark'] .table-wrapper th {
+  background: #30283f;
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .browser-table-wrapper td,
+html[data-theme='dark'] .table-wrapper td {
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .browser-table-wrapper tr:hover td,
+html[data-theme='dark'] .table-wrapper tr:hover td {
+  background: #332b43;
+}
+
+html[data-theme='dark'] .folder-item-link,
+html[data-theme='dark'] .folder-item-link:hover,
+html[data-theme='dark'] .file-name {
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .crumb-link,
+html[data-theme='dark'] .crumb-link:hover {
+  color: var(--accent-violet);
+}
+
+html[data-theme='dark'] .crumbs {
+  color: var(--text-secondary);
+}
+
+html[data-theme='dark'] .sidebar-nav a:hover,
+html[data-theme='dark'] .sidebar-logout:hover {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .sidebar-nav a.active,
+html[data-theme='dark'] .sidebar-nav a.active:hover {
+  color: #fff;
+}
+
+html[data-theme='dark'] .btn-share,
+html[data-theme='dark'] .btn-share:hover:not(:disabled) {
+  background: var(--accent-violet);
+  color: #1b1427;
+}
+
+html[data-theme='dark'] .btn-primary,
+html[data-theme='dark'] .btn-primary:hover:not(:disabled),
+html[data-theme='dark'] .browser-actions button:not(.btn-secondary):not(.btn-share),
+html[data-theme='dark'] .team-create-form button,
+html[data-theme='dark'] .role-create-form button {
+  background: #7041c3;
+  color: #fff;
+}
+
+html[data-theme='dark'] .tab-btn:hover:not(.active) {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .storage-usage-track {
+  background: var(--border-color);
+}
+
+html[data-theme='dark'] .storage-usage-fill {
+  background: var(--accent-violet);
+}
+
+html[data-theme='dark'] .selection-checkbox {
+  accent-color: var(--accent-violet);
+}
+
+html[data-theme='dark'] select option {
+  background: var(--surface);
   color: var(--text-primary);
 }
 
