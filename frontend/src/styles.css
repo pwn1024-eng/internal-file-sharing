@@ -392,6 +392,17 @@ tr:hover td {
   font-weight: normal;
 }
 
+.password-reset-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.password-reset-field input {
+  width: 100%;
+}
+
 /* Upload Progress Box */
 .upload-progress-box {
   background: #eff6ff;

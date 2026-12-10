@@ -1,4 +1,5 @@
 const express = require('express');
+const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { auth, requireRole } = require('../middleware/auth');
 const { audit } = require('../services/audit');
@@ -90,6 +91,22 @@ router.get('/team/:teamId', requireRole('admin', 'reporting_manager', 'team_lead
                 ORDER BY username`)
       .all(teamId, ...roles)
   );
+});
+
+router.patch('/:id/password', requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const password = req.body?.password;
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters' });
+  }
+
+  const target = db.prepare('SELECT id, username FROM users WHERE id = ?').get(id);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+
+  const passwordHash = bcrypt.hashSync(password, 12);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, target.id);
+  audit(req.user.id, 'user.password_reset', target.username);
+  res.json({ ok: true });
 });
 
 // Admin or Reporting Manager: approve, change role/team, disable

@@ -30,6 +30,7 @@ An internal-network file sharing application with signup/login, team-based group
 - Role-based access (see the matrix below)
 - Team leads grant folder access to seniors, juniors and interns; admins can enable cross-team sharing
 - Admins can add custom roles, assign them to users, and control each role's maximum access level (read-only or read & write)
+- Admins can reset a user's password by setting and confirming a new password
 - Light and dark themes with a purple, violet, and orange color palette
 - Admin-configurable per-user storage quota (default: 1 GiB)
 - Folders and files are saved on disk under `backend/storage/`
@@ -84,9 +85,10 @@ and Nginx into one image. Configure the initial admin account in
 docker compose up --build -d
 ```
 
-Open the app at `http://localhost:100`. Port `101` exposes the backend directly;
-its health endpoint is `http://localhost:101/api/health`. Compose persists the
-SQLite database and uploaded files in the `fileshare_data` and
+Before starting the container, create the TLS files described in
+[Internal HTTPS](#internal-https). Open the app at `https://192.168.0.12:100`.
+Port `100` is HTTPS-only; the backend port is not published to the host. Compose
+persists the SQLite database and uploaded files in the `fileshare_data` and
 `fileshare_storage` volumes. The image excludes `backend/.env`; Compose loads it
 at runtime, so secrets are not baked into the image.
 
@@ -95,10 +97,11 @@ To build the image for use without Compose:
 ```bash
 docker build -t file-share:latest .
 docker run -d --name file-share-app \
-  -p 100:100 -p 101:101 \
+  -p 100:100 \
   -e ADMIN_PASSWORD="replace-with-a-strong-password" \
   -v fileshare_data:/app/backend/data \
   -v fileshare_storage:/app/backend/storage \
+  -v "$PWD/certs:/etc/nginx/certs:ro" \
   file-share:latest
 ```
 
@@ -110,6 +113,65 @@ Set other backend options (such as `JWT_SECRET`, `FILE_ENCRYPTION_KEY`,
 `ADMIN_USERNAME`, and `ADMIN_EMAIL`) with `-e NAME=value` as needed. Back up the
 two Docker volumes to preserve the database and uploaded files, and back up the
 encryption key separately.
+
+### Internal HTTPS
+
+The Docker Nginx proxy listens for HTTPS on port `100`; it cannot also serve
+plain HTTP on that same port. For the example address `192.168.0.12`, the server
+certificate must contain `IP:192.168.0.12` as a Subject Alternative Name (SAN).
+You can also use an internal-only DNS name such as `fileshare.home.arpa`: create
+an A record for it in your router or internal DNS, and include
+`DNS:fileshare.home.arpa` in the certificate SAN. This does not require public
+DDNS or exposing the server to the internet.
+
+Use your organization's internal CA when available. The following creates a
+small internal CA and a server certificate; run it in Bash with OpenSSL:
+
+```bash
+mkdir -p certs internal-ca
+
+cat > internal-ca/ca.ext <<'EOF'
+[v3_ca]
+basicConstraints = critical,CA:TRUE
+keyUsage = critical,keyCertSign,cRLSign
+subjectKeyIdentifier = hash
+EOF
+
+openssl genrsa -out internal-ca/ca.key 4096
+openssl req -x509 -new -key internal-ca/ca.key -sha256 -days 3650 \
+  -out internal-ca/ca.crt -subj "/CN=Internal File Share CA" \
+  -extfile internal-ca/ca.ext -extensions v3_ca
+
+openssl genrsa -out certs/server.key 2048
+openssl req -new -key certs/server.key -out certs/server.csr \
+  -subj "/CN=192.168.0.12"
+cat > certs/server.ext <<'EOF'
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName = IP:192.168.0.12,DNS:fileshare.home.arpa
+EOF
+openssl x509 -req -in certs/server.csr \
+  -CA internal-ca/ca.crt -CAkey internal-ca/ca.key -CAcreateserial \
+  -out certs/server.crt -days 825 -sha256 -extfile certs/server.ext
+```
+
+Keep `internal-ca/ca.key` private and backed up; do not copy it to the server or
+commit it. The container only needs `certs/server.crt` and `certs/server.key`.
+Install `internal-ca/ca.crt` in the trusted root certificate store on every
+client device (on Windows, import it under **Trusted Root Certification
+Authorities**). If client PCs are domain-joined, an administrator can distribute
+the CA certificate through Group Policy so users do not have to install it
+manually. Then open TCP port `100` on the server firewall and run:
+
+```bash
+docker compose up --build -d
+```
+
+Browse to `https://192.168.0.12:100` or, after setting up internal DNS,
+`https://fileshare.home.arpa:100`. The CA must be trusted by each client (manually
+or through Group Policy); an untrusted self-signed certificate still produces
+browser warnings and does not provide a secure browser context.
 
 ## 3.2 Install dependencies (local development)
 
@@ -1597,6 +1659,9 @@ cd ../backend && npm start            # serves API + built UI on port 4000
 ```
 
 Open `http://<server-ip>:4000` from any machine on the LAN. Set `CLIENT_ORIGINS` accordingly if you use a separate frontend host.
+This direct Node setup is HTTP-only; for browser secure-context features, use
+the Docker HTTPS setup above or place a TLS-terminating reverse proxy in front
+of Node and give clients a certificate they trust.
 
 ### Keep it running
 

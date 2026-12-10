@@ -910,20 +910,9 @@ export default function Browser() {
     uploadFiles(e.dataTransfer.files, folder.id);
   };
 
-  const download = async (file, notify = true, streamToDisk = false) => {
+  const download = async (file, notify = true) => {
     const knownSize = Number(file.size) || 0;
     const measureDownloadSpeed = createSpeedMeter();
-    let saveFileHandlePromise = null;
-    if (streamToDisk && window.isSecureContext && typeof window.showSaveFilePicker === 'function') {
-      try {
-        saveFileHandlePromise = window.showSaveFilePicker({ suggestedName: file.original_name });
-      } catch (error) {
-        if (error.name === 'AbortError') return null;
-        if (notify) toast.error(error.message || 'Unable to open the save dialog');
-        return error.message || 'Unable to open the save dialog';
-      }
-    }
-
     setDownloadProgress({
       fileId: file.id,
       name: file.original_name,
@@ -934,68 +923,6 @@ export default function Browser() {
     });
     try {
       if (notify) toast.info(`Preparing download: ${file.original_name}…`);
-      if (saveFileHandlePromise) {
-        const fileHandle = await saveFileHandlePromise;
-        const token = localStorage.getItem('token');
-        const response = await fetch(api.getUri({ url: `/files/${file.id}/download` }), {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-
-        if (response.status === 401) {
-          localStorage.removeItem('token');
-          location.href = '/login';
-          throw new Error('Authentication required');
-        }
-        if (!response.ok) {
-          const contentType = response.headers.get('content-type') || '';
-          if (contentType.includes('application/json')) {
-            const body = await response.json();
-            throw new Error(body.error || `Download failed (${response.status})`);
-          }
-          throw new Error(`Download failed (${response.status})`);
-        }
-        if (!response.body) throw new Error('Streaming downloads are not supported by this browser');
-
-        const total = Number(response.headers.get('content-length')) || knownSize;
-        const reader = response.body.getReader();
-        const writable = await fileHandle.createWritable();
-        let loaded = 0;
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            await writable.write(value);
-            loaded += value.byteLength;
-            const speed = measureDownloadSpeed(loaded);
-            setDownloadProgress({
-              fileId: file.id,
-              name: file.original_name,
-              loaded,
-              total,
-              percent: total ? Math.min(100, Math.round((loaded * 100) / total)) : null,
-              speed,
-            });
-          }
-          await writable.close();
-        } catch (error) {
-          await reader.cancel();
-          await writable.abort();
-          throw error;
-        }
-
-        setDownloadProgress({
-          fileId: file.id,
-          name: file.original_name,
-          loaded,
-          total: total || loaded,
-          percent: 100,
-          speed: measureDownloadSpeed(loaded),
-        });
-        if (notify) toast.success(`Downloaded: ${file.original_name}`);
-        load();
-        return null;
-      }
-
       const res = await api.get(`/files/${file.id}/download`, {
         responseType: 'blob',
         onDownloadProgress: (event) => {
@@ -1575,9 +1502,9 @@ export default function Browser() {
                     </button>
                     <button
                       className="btn-secondary btn-small"
-                      onClick={() => download(file, true, true)}
+                      onClick={() => download(file, true)}
                       disabled={!!downloadProgress}
-                      title="Stream this file directly to disk when supported by your browser"
+                      title="Download this file using your browser's normal download settings"
                     >
                       Download
                     </button>

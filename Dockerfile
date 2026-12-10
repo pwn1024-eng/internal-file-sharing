@@ -1,6 +1,6 @@
 # ==========================================
 # Multi-stage Dockerfile for Secure File Sharing
-# Ports: 100 (Frontend/Nginx) & 101 (Backend/Express)
+# Ports: 100 (HTTPS frontend/API proxy)
 # ==========================================
 
 # --- Stage 1: Build the React SPA Frontend ---
@@ -56,11 +56,11 @@ ENV NODE_ENV=production \
 # Volume mounts for persistence
 VOLUME ["/app/backend/data", "/app/backend/storage"]
 
-# Expose Frontend (100) and Backend (101)
-EXPOSE 100 101
+# Expose the HTTPS application; backend port 101 stays internal
+EXPOSE 100
 
 # Healthcheck
 HEALTHCHECK --interval=20s --timeout=5s --start-period=15s --retries=3 \
-  CMD curl -f http://127.0.0.1:101/api/health && curl -f http://127.0.0.1:100/ || exit 1
+  CMD curl -f http://127.0.0.1:101/api/health && curl -kf https://127.0.0.1:100/ || exit 1
 
 ENTRYPOINT ["/bin/bash", "/app/docker-entrypoint.sh"]

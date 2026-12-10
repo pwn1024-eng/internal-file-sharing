@@ -34,6 +34,10 @@ export default function Admin() {
   const [teamEditSaving, setTeamEditSaving] = useState(false);
   const [teamDeleteSaving, setTeamDeleteSaving] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [passwordResetUser, setPasswordResetUser] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordResetSaving, setPasswordResetSaving] = useState(false);
 
   // Filters
   const [userSearch, setUserSearch] = useState('');
@@ -80,6 +84,38 @@ export default function Admin() {
       loadData();
     } catch (e) {
       toast.error(errMsg(e));
+    }
+  };
+
+  const openPasswordReset = (target) => {
+    setPasswordResetUser(target);
+    setNewPassword('');
+    setConfirmPassword('');
+  };
+
+  const closePasswordReset = () => {
+    setPasswordResetUser(null);
+    setNewPassword('');
+    setConfirmPassword('');
+  };
+
+  const resetUserPassword = async (e) => {
+    e.preventDefault();
+    if (!passwordResetUser || passwordResetSaving) return;
+    if (newPassword !== confirmPassword) {
+      toast.error('The passwords do not match');
+      return;
+    }
+
+    setPasswordResetSaving(true);
+    try {
+      await api.patch(`/users/${passwordResetUser.id}/password`, { password: newPassword });
+      toast.success(`Password reset for ${passwordResetUser.username}`);
+      closePasswordReset();
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setPasswordResetSaving(false);
     }
   };
 
@@ -455,6 +491,14 @@ export default function Admin() {
                             ✓ Approve
                           </button>
                         )}
+                        {isAdmin && (
+                          <button
+                            className="btn-secondary btn-small"
+                            onClick={() => openPasswordReset(u)}
+                          >
+                            Reset password
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -777,6 +821,73 @@ export default function Admin() {
               </button>
               <button type="submit" className="btn-primary" disabled={teamEditSaving || !teamEditName.trim()}>
                 {teamEditSaving ? 'Saving…' : 'Save name'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {passwordResetUser && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !passwordResetSaving) closePasswordReset();
+          }}
+        >
+          <form className="modal-box" onSubmit={resetUserPassword}>
+            <div className="modal-header">
+              <h3>Reset password</h3>
+              <button
+                type="button"
+                className="btn-close"
+                onClick={closePasswordReset}
+                disabled={passwordResetSaving}
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <p className="subtitle">Set a new password for {passwordResetUser.username}.</p>
+            <label className="password-reset-field">
+              <span>New password</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                disabled={passwordResetSaving}
+              />
+            </label>
+            <label className="password-reset-field">
+              <span>Confirm new password</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                disabled={passwordResetSaving}
+              />
+            </label>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={closePasswordReset}
+                disabled={passwordResetSaving}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={passwordResetSaving || newPassword.length < 8 || !confirmPassword}
+              >
+                {passwordResetSaving ? 'Resetting…' : 'Set new password'}
               </button>
             </div>
           </form>

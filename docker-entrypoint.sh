@@ -3,7 +3,7 @@ set -e
 
 echo "========================================="
 echo " Starting Secure File Sharing Container  "
-echo " Frontend Port: 100 | Backend Port: 101"
+echo " HTTPS Frontend Port: 100 | Internal Backend Port: 101"
 echo "========================================="
 
 # Ensure persistence directories exist
@@ -21,7 +21,7 @@ node src/server.js &
 BACKEND_PID=$!
 
 # Start Nginx service
-echo "[3/3] Starting Nginx frontend reverse proxy on port 100..."
+echo "[3/3] Starting Nginx HTTPS reverse proxy on port 100..."
 nginx -g "daemon off;" &
 NGINX_PID=$!
 
