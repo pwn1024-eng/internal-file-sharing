@@ -8,6 +8,7 @@ services:
     restart: unless-stopped
     ports:
       - "100:100"
+      - "101:101"
     env_file:
       - ./backend/.env
     environment:
@@ -19,9 +20,7 @@ services:
     volumes:
       - fileshare_data:/app/backend/data
       - fileshare_storage:/app/backend/storage
-      - fileshare_certs:/etc/nginx/certs
 
 volumes:
   fileshare_data:
   fileshare_storage:
-  fileshare_certs:
