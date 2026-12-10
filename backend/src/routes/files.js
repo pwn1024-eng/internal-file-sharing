@@ -346,7 +346,12 @@ router.post('/download-zip', async (req, res, next) => {
         fs.promises.rm(tempDir, { recursive: true, force: true }),
       ])
         .catch((cleanupError) => console.error('Failed to remove ZIP download temporary files:', cleanupError));
-      if (error && !res.headersSent) res.status(500).json({ error: 'Unable to send ZIP download' });
+      if (error) {
+        if (!res.headersSent) res.status(500).json({ error: 'Unable to send ZIP download' });
+        return;
+      }
+      const markFileUsed = db.prepare('UPDATE files SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?');
+      result.files.forEach((file) => markFileUsed.run(file.id));
     });
   } catch (error) {
     if (archiveFiles) await archiveFiles.cleanup();
@@ -595,7 +600,18 @@ router.get('/:id/download', (req, res) => {
   const full = absPath(path.posix.join(folder.disk_path, file.stored_name));
   if (!fs.existsSync(full)) return res.status(404).json({ error: 'File missing on disk' });
   audit(req.user.id, 'file.download', file.original_name);
-  if (!file.encrypted) return res.download(full, file.original_name);
+  const markFileUsed = () => {
+    db.prepare('UPDATE files SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?').run(file.id);
+  };
+  if (!file.encrypted) {
+    return res.download(full, file.original_name, (error) => {
+      if (error) {
+        if (!res.headersSent) res.status(500).json({ error: 'Unable to send the file' });
+        return;
+      }
+      markFileUsed();
+    });
+  }
 
   const encryptionKey = getEncryptionKey();
   if (!encryptionKey) {
@@ -608,6 +624,8 @@ router.get('/:id/download', (req, res) => {
         cleanup().catch((cleanupError) => console.error('Failed to remove decrypted download temporary file:', cleanupError));
         if (error && !res.headersSent) {
           res.status(500).json({ error: 'Unable to send the decrypted file' });
+        } else if (!error) {
+          markFileUsed();
         }
       });
     })
@@ -750,6 +768,11 @@ router.post('/:id/permissions', (req, res) => {
   db.prepare(`INSERT INTO file_permissions (file_id, user_id, access, granted_by) VALUES (?,?,?,?)
               ON CONFLICT(file_id, user_id) DO UPDATE SET access = excluded.access, granted_by = excluded.granted_by`)
     .run(file.id, target.id, access, req.user.id);
+
+  if (access !== 'none' && target.id !== req.user.id) {
+    db.prepare('INSERT INTO share_notifications (user_id, item_type, item_name, shared_by) VALUES (?, ?, ?, ?)')
+      .run(target.id, 'file', file.original_name, req.user.id);
+  }
 
   audit(req.user.id, 'file_permission.set', `${target.username} set to ${access} on ${file.original_name}`);
   res.json({ ok: true });

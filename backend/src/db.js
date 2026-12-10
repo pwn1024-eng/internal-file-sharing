@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS folders (
   team_id INTEGER REFERENCES teams(id) ON DELETE CASCADE,
   disk_path TEXT NOT NULL UNIQUE,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  last_used_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS files (
@@ -51,7 +52,8 @@ CREATE TABLE IF NOT EXISTS files (
   mime TEXT,
   encrypted INTEGER NOT NULL DEFAULT 0,
   uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  last_used_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS folder_permissions (
@@ -92,11 +94,21 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS share_notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_type TEXT NOT NULL CHECK (item_type IN ('file','folder')),
+  item_name TEXT NOT NULL,
+  shared_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_folders_parent ON folders(parent_id);
 CREATE INDEX IF NOT EXISTS idx_files_folder ON files(folder_id);
 CREATE INDEX IF NOT EXISTS idx_perm_user ON folder_permissions(user_id);
 CREATE INDEX IF NOT EXISTS idx_file_perm_user ON file_permissions(user_id);
 CREATE INDEX IF NOT EXISTS idx_file_perm_file ON file_permissions(file_id);
+CREATE INDEX IF NOT EXISTS idx_share_notifications_user ON share_notifications(user_id, id);
 `);
 
 // 2. Schema migrations for existing databases
@@ -109,6 +121,12 @@ try {
   }
   if (!db.prepare('PRAGMA table_info(files)').all().some((column) => column.name === 'encrypted')) {
     db.exec('ALTER TABLE files ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!db.prepare('PRAGMA table_info(folders)').all().some((column) => column.name === 'last_used_at')) {
+    db.exec('ALTER TABLE folders ADD COLUMN last_used_at TEXT');
+  }
+  if (!db.prepare('PRAGMA table_info(files)').all().some((column) => column.name === 'last_used_at')) {
+    db.exec('ALTER TABLE files ADD COLUMN last_used_at TEXT');
   }
   if (usersSql.includes('CHECK (role IN')) {
     db.pragma('foreign_keys = OFF');

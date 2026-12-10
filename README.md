@@ -18,8 +18,12 @@ An internal-network file sharing application with signup/login, team-based group
 - Teams (groups), each with its own root folder on disk
 - HR is included as a starter group; existing Engineering data is retained when the starter group is renamed
 - Create folders; upload multiple files or a folder tree; move, rename, delete, and inspect file/folder details
+- Selected-file actions are grouped near the File Browser heading to keep the file list compact
 - Download one selected file in its original format or download multiple selected files together as a ZIP
 - Files shared without their containing folder appear as individual files; read & write grants allow file actions and download
+- The browser notifies signed-in users about new file and folder shares while the app is open; allow browser notifications to receive system alerts, otherwise an in-app alert is shown
+- Files and folders show their last-used time (successful downloads for files; opening a folder for folders); items without a recorded access show “Not used yet”
+- A compact storage meter changes from green to amber at 75% usage and red at 90%
 - Compress selected files or folders into an encrypted ZIP file and extract ZIP archives into a new folder
 - AES-256-GCM encryption for newly uploaded file contents, with authenticated decryption on download
 - Upload files up to 10 GiB each (subject to the user's storage quota and available disk space)

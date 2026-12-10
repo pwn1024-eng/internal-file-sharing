@@ -1020,24 +1020,29 @@ tr:hover td {
 
 .storage-usage-card {
   display: flex;
+  width: min(100%, 430px);
+  min-height: 34px;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 12px 16px;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 5px 10px;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: #ffffff;
   color: #475569;
-  font-size: 13px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .storage-usage-card strong {
   color: #0f172a;
+  font-size: 11px;
 }
 
 .storage-usage-track {
   flex: 1;
-  height: 8px;
+  min-width: 56px;
+  height: 6px;
   overflow: hidden;
   border-radius: 999px;
   background: #e2e8f0;
@@ -1046,7 +1051,31 @@ tr:hover td {
 .storage-usage-fill {
   height: 100%;
   border-radius: inherit;
-  background: #2563eb;
+  background: #16a34a;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.storage-usage-warning .storage-usage-fill {
+  background: #d97706;
+}
+
+.storage-usage-danger .storage-usage-fill {
+  background: #dc2626;
+}
+
+.storage-usage-percent {
+  min-width: 3ch;
+  color: #15803d;
+  font-weight: 700;
+  text-align: right;
+}
+
+.storage-usage-warning .storage-usage-percent {
+  color: #b45309;
+}
+
+.storage-usage-danger .storage-usage-percent {
+  color: #b91c1c;
 }
 
 .team-card-actions {
@@ -1412,6 +1441,26 @@ body {
   color: #334155;
 }
 
+.notification-enable {
+  padding: 5px 8px;
+  border: 1px solid #d6c9ed;
+  border-radius: 5px;
+  background: #f3edfc;
+  color: #59319f;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.notification-enable:hover:not(:disabled) {
+  background: #e8ddfa;
+}
+
+.notification-blocked {
+  color: #a16207;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .connection-indicator {
   width: 8px;
   height: 8px;
@@ -1490,8 +1539,18 @@ body {
 .browser-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 9px;
+}
+
+.selected-file-actions {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-left: 9px;
+  border-left: 1px solid #e2e8f0;
 }
 
 .browser-actions button {
@@ -1499,6 +1558,12 @@ body {
   padding: 9px 14px;
   border-radius: 6px;
   font-size: 13px;
+}
+
+.browser-actions .selected-file-actions button {
+  min-height: 32px;
+  padding: 6px 9px;
+  font-size: 12px;
 }
 
 .btn-primary {
@@ -1591,6 +1656,14 @@ body {
   background: #fbfcff;
   color: #475569;
   font-size: 13px;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.drop-zone.is-dragging {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  color: #1e3a8a;
 }
 
 .drop-zone-icon {
@@ -1621,9 +1694,16 @@ body {
 }
 
 .browser-table-wrapper table {
-  min-width: 840px;
+  min-width: 980px;
   margin: 0;
   font-size: 13px;
+}
+
+.last-used-cell {
+  min-width: 150px;
+  color: #64748b !important;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .browser-table-wrapper .selection-cell {
@@ -1967,6 +2047,12 @@ body {
     width: 100%;
   }
 
+  .selected-file-actions {
+    width: 100%;
+    padding-left: 0;
+    border-left: 0;
+  }
+
   .browser-actions button {
     flex: 1;
     padding-right: 9px;
@@ -2252,7 +2338,25 @@ html[data-theme='dark'] .storage-usage-track {
 }
 
 html[data-theme='dark'] .storage-usage-fill {
-  background: var(--accent-violet);
+  background: #22c55e;
+}
+
+html[data-theme='dark'] .storage-usage-warning .storage-usage-fill {
+  background: #f59e0b;
+}
+
+html[data-theme='dark'] .storage-usage-danger .storage-usage-fill {
+  background: #ef4444;
+}
+
+html[data-theme='dark'] .app-topbar .notification-enable {
+  border-color: var(--border-color);
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .app-topbar .notification-enable:hover:not(:disabled) {
+  background: #3b3150;
 }
 
 html[data-theme='dark'] .selection-checkbox {

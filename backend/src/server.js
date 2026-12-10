@@ -33,6 +33,7 @@ app.use('/api/files', require('./routes/files'));
 app.use('/api/policies', require('./routes/policies'));
 app.use('/api/settings', require('./routes/settings'));
 app.use('/api/activity', require('./routes/activity'));
+app.use('/api/notifications', require('./routes/notifications'));
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 

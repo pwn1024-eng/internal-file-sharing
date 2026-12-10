@@ -1,5 +1,5 @@
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import api, { errMsg } from './api';
 import { useToast } from './ToastContext';
@@ -18,12 +18,18 @@ function Protected({ children, roles }) {
 
 function Layout({ children }) {
   const { user, logout } = useAuth();
-  const { error: showError } = useToast();
+  const { error: showError, info: showInfo, success: showSuccess } = useToast();
   const location = useLocation();
   const canAccessAdmin = user.role === 'admin' || user.role === 'reporting_manager';
   const [teamName, setTeamName] = useState('');
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') === 'dark' ? 'dark' : 'light');
+  const [notificationPermission, setNotificationPermission] = useState(() => (
+    typeof window !== 'undefined' && window.isSecureContext && 'Notification' in window
+      ? window.Notification.permission
+      : 'unsupported'
+  ));
   const isAdminPage = location.pathname === '/admin';
+  const notificationCursor = useRef(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -39,6 +45,95 @@ function Layout({ children }) {
       })
       .catch((error) => showError(errMsg(error)));
   }, [showError, user.team_id]);
+
+  useEffect(() => {
+    let active = true;
+    let timer;
+    let pollErrorShown = false;
+
+    const pollForShares = async () => {
+      if (!active) return;
+      try {
+        const { data: notifications } = await api.get('/notifications/shares', {
+          params: { after: notificationCursor.current },
+        });
+        if (!active) return;
+        pollErrorShown = false;
+        for (const notification of notifications) {
+          notificationCursor.current = notification.id;
+          sessionStorage.setItem(`shareNotificationCursor-${user.id}`, notification.id);
+          const itemType = notification.item_type === 'folder' ? 'Folder' : 'File';
+          const sharedBy = notification.shared_by || 'Another user';
+          const message = `${itemType} “${notification.item_name}” shared by ${sharedBy}`;
+
+          if (notificationPermission === 'granted') {
+            try {
+              const browserNotification = new window.Notification(`${itemType} shared with you`, {
+                body: message,
+              });
+              browserNotification.onclick = () => {
+                window.focus();
+                browserNotification.close();
+              };
+            } catch (error) {
+              showError(error.message || 'Unable to display a browser notification');
+              showInfo(message);
+            }
+          } else {
+            showInfo(message);
+          }
+        }
+      } catch (error) {
+        if (active && !pollErrorShown) {
+          pollErrorShown = true;
+          showError(errMsg(error));
+        }
+      }
+    };
+
+    const initializeNotifications = async () => {
+      try {
+        if (notificationCursor.current === null) {
+          const savedCursorValue = sessionStorage.getItem(`shareNotificationCursor-${user.id}`);
+          const savedCursor = Number(savedCursorValue);
+          if (savedCursorValue !== null && Number.isSafeInteger(savedCursor) && savedCursor >= 0) {
+            notificationCursor.current = savedCursor;
+          } else {
+            const { data } = await api.get('/notifications/shares/cursor');
+            if (!active) return;
+            notificationCursor.current = data.cursor;
+            sessionStorage.setItem(`shareNotificationCursor-${user.id}`, data.cursor);
+          }
+        }
+        await pollForShares();
+        if (active) timer = window.setInterval(pollForShares, 15000);
+      } catch (error) {
+        if (active) showError(errMsg(error));
+      }
+    };
+
+    initializeNotifications();
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [notificationPermission, showError, showInfo, user.id]);
+
+  const enableBrowserNotifications = async () => {
+    if (!window.isSecureContext || !('Notification' in window)) {
+      setNotificationPermission('unsupported');
+      showInfo('Browser notifications require a secure connection; in-app alerts remain available');
+      return;
+    }
+    try {
+      const permission = await window.Notification.requestPermission();
+      setNotificationPermission(permission);
+      if (permission === 'granted') showSuccess('Browser notifications enabled');
+      else showInfo('Allow notifications for this site in your browser settings to receive share alerts');
+    } catch (error) {
+      showError(error.message || 'Unable to request notification permission');
+    }
+  };
 
   return (
     <div className="app-shell">
@@ -88,6 +183,20 @@ function Layout({ children }) {
           </div>
           <div className="topbar-user">
             <span className="connection-indicator" aria-hidden="true" />
+            {notificationPermission === 'default' && (
+              <button
+                type="button"
+                className="notification-enable"
+                onClick={enableBrowserNotifications}
+              >
+                Enable notifications
+              </button>
+            )}
+            {notificationPermission === 'denied' && (
+              <span className="notification-blocked" title="Allow notifications for this site in your browser settings">
+                Notifications blocked
+              </span>
+            )}
             <button
               type="button"
               className="theme-toggle"

@@ -56,7 +56,7 @@ router.get('/', (req, res) => {
     }
     rows = rows.filter((f) => A.canReadFolderEntry(user, f));
     const sharedFiles = ['admin', 'infra'].includes(user.role) ? [] :
-      db.prepare(`SELECT f.id, f.folder_id, f.original_name, f.size, f.mime, f.created_at,
+      db.prepare(`SELECT f.id, f.folder_id, f.original_name, f.size, f.mime, f.created_at, f.last_used_at,
                          u.username AS uploaded_by, folder.name AS folder_name, folder.team_id
                   FROM files f
                   JOIN folders folder ON folder.id = f.folder_id
@@ -82,13 +82,16 @@ router.get('/', (req, res) => {
     return res.status(403).json({ error: 'No access to this folder' });
   }
 
+  db.prepare('UPDATE folders SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?').run(current.id);
+  current.last_used_at = db.prepare('SELECT last_used_at FROM folders WHERE id = ?').get(current.id).last_used_at;
+
   const folders = db
     .prepare('SELECT * FROM folders WHERE parent_id = ? ORDER BY name')
     .all(parentId)
     .filter((f) => A.canRead(user, f));
 
   const rawFiles = db
-    .prepare(`SELECT f.id, f.folder_id, f.original_name, f.size, f.mime, f.created_at,
+    .prepare(`SELECT f.id, f.folder_id, f.original_name, f.size, f.mime, f.created_at, f.last_used_at,
                      u.username AS uploaded_by, folder.name AS folder_name, folder.team_id
               FROM files f LEFT JOIN users u ON u.id = f.uploaded_by
               JOIN folders folder ON folder.id = f.folder_id
@@ -299,6 +302,11 @@ router.post('/:id/permissions', (req, res) => {
   db.prepare(`INSERT INTO folder_permissions (folder_id, user_id, access, granted_by) VALUES (?,?,?,?)
               ON CONFLICT(folder_id, user_id) DO UPDATE SET access = excluded.access, granted_by = excluded.granted_by`)
     .run(folder.id, target.id, access, req.user.id);
+
+  if (target.id !== req.user.id) {
+    db.prepare('INSERT INTO share_notifications (user_id, item_type, item_name, shared_by) VALUES (?, ?, ?, ?)')
+      .run(target.id, 'folder', folder.name, req.user.id);
+  }
 
   audit(req.user.id, 'permission.grant', `${target.username} ${access} on ${folder.disk_path}`);
   res.json({ ok: true });

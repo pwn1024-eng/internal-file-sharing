@@ -10,6 +10,12 @@ const fmtSize = (bytes) => {
   return `${(bytes / (1024 ** unitIndex)).toFixed(1)} ${units[unitIndex]}`;
 };
 
+const formatDateTime = (value) => {
+  if (!value) return 'Not used yet';
+  const date = new Date(`${value.replace(' ', 'T')}Z`);
+  return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString();
+};
+
 const createSpeedMeter = () => {
   let sample = null;
   return (loaded) => {
@@ -393,7 +399,9 @@ function MoveModal({ items, onClose, onMoved }) {
       const selectedFolderIds = new Set(
         items.filter((item) => item.type === 'folder').map((item) => item.id)
       );
-      const sourceFolderIds = new Set(items.map((item) => item.sourceFolderId));
+      const sourceFolderIds = new Set(
+        items.map((item) => item.sourceFolderId).filter((id) => id != null)
+      );
       const valid = r.data.filter((target) => {
         if (sourceFolderIds.has(target.id)) return false;
         let current = target;
@@ -568,10 +576,16 @@ function MoveModal({ items, onClose, onMoved }) {
                   <button
                     type="button"
                     className="move-folder-name"
-                    onClick={() => setTargetFolderId(String(folder.id))}
+                    onClick={() => setTargetFolderId((current) => (
+                      String(folder.id) === current ? '' : String(folder.id)
+                    ))}
                     disabled={!folder.canMoveInto || loading}
                     aria-pressed={String(folder.id) === targetFolderId}
-                    title={folder.canMoveInto ? `Choose ${folder.name} as destination` : 'You have read-only access'}
+                    title={folder.canMoveInto
+                      ? String(folder.id) === targetFolderId
+                        ? `Clear ${folder.name} as destination`
+                        : `Choose ${folder.name} as destination`
+                      : 'You have read-only access'}
                   >
                     <span className={`move-selection-mark${String(folder.id) === targetFolderId ? ' is-selected' : ''}`} aria-hidden="true">
                       {String(folder.id) === targetFolderId ? '✓' : ''}
@@ -652,6 +666,7 @@ export default function Browser() {
   const [bulkDownloading, setBulkDownloading] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null); // { percent, loaded, total, count }
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const fileInput = useRef();
@@ -688,6 +703,10 @@ export default function Browser() {
 
   const canWrite = data.access === 'read_write';
   const canCreateFolders = data.canCreateFolders === true;
+  const storagePercent = storageUsage?.limitBytes
+    ? Math.min((storageUsage.usedBytes / storageUsage.limitBytes) * 100, 100)
+    : storageUsage?.usedBytes ? 100 : 0;
+  const storageLevel = storagePercent >= 90 ? 'danger' : storagePercent >= 75 ? 'warning' : 'safe';
   const normalizedSearch = searchTerm.trim().toLowerCase();
   const visibleFolders = data.folders.filter((folder) =>
     folder.name.toLowerCase().includes(normalizedSearch)
@@ -869,6 +888,7 @@ export default function Browser() {
   const handleDrop = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    setIsDraggingFiles(false);
     if (hasDraggedFiles(e) && canWrite) uploadFiles(e.dataTransfer.files);
   };
 
@@ -882,6 +902,7 @@ export default function Browser() {
     if (!hasDraggedFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
+    setIsDraggingFiles(false);
     if (folder.access !== 'read_write') {
       toast.error('Read & write access is required to upload to this folder');
       return;
@@ -971,6 +992,7 @@ export default function Browser() {
           speed: measureDownloadSpeed(loaded),
         });
         if (notify) toast.success(`Downloaded: ${file.original_name}`);
+        load();
         return null;
       }
 
@@ -1005,6 +1027,7 @@ export default function Browser() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       if (notify) toast.success(`Downloaded: ${file.original_name}`);
+      load();
       return null;
     } catch (err) {
       if (err.name === 'AbortError') return null;
@@ -1059,6 +1082,7 @@ export default function Browser() {
       });
       downloadBlob(response.data, 'files.zip');
       toast.success(`Downloaded ${files.length} selected files as a ZIP`);
+      load();
     } catch (error) {
       toast.error(await readDownloadError(error));
     } finally {
@@ -1169,7 +1193,27 @@ export default function Browser() {
   ] : [];
 
   return (
-    <div className="browser-page">
+    <div
+      className="browser-page"
+      onDragEnter={(e) => {
+        if (canWrite && hasDraggedFiles(e)) {
+          e.preventDefault();
+          setIsDraggingFiles(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (hasDraggedFiles(e) && !e.currentTarget.contains(e.relatedTarget)) {
+          setIsDraggingFiles(false);
+        }
+      }}
+      onDragOver={(e) => {
+        if (canWrite && hasDraggedFiles(e) && !e.target.closest('.folder-row')) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        }
+      }}
+      onDrop={handleDrop}
+    >
       <div className="browser-heading">
         <div>
           <div className="crumbs">
@@ -1208,6 +1252,58 @@ export default function Browser() {
               Share folder
             </button>
           )}
+          {selectedItems.length > 0 && (
+            <div className="selected-file-actions" aria-label="Selected item actions">
+              {selectedFileCount > 0 && (
+                <button
+                  className="btn-secondary btn-small"
+                  onClick={downloadSelected}
+                  disabled={bulkDownloading || !!downloadProgress}
+                  title={selectedFileCount === 1 ? 'Download the selected file' : 'Download selected files together as a ZIP'}
+                >
+                  {bulkDownloading
+                    ? 'Preparing download…'
+                    : selectedFileCount === 1
+                      ? 'Download selected file'
+                      : `Download as ZIP (${selectedFileCount})`}
+                </button>
+              )}
+              {canWrite && (
+                <button
+                  className="btn-secondary btn-small"
+                  onClick={compressSelected}
+                  disabled={compressing}
+                >
+                  {compressing ? 'Compressing…' : `Compress selected (${selectedItems.length})`}
+                </button>
+              )}
+              {canManageSelectedPermissions &&
+                (selectedItems.length === 1 || selectedItems.every((item) => item.type === 'file')) && (
+                <button
+                  className="btn-share btn-small"
+                  onClick={openSelectedPermissions}
+                >
+                  Permissions ({selectedItems.length === 1 ? 1 : selectedFileCount})
+                </button>
+              )}
+              {selectedCanWrite && (
+                <>
+                  <button
+                    className="btn-secondary btn-small"
+                    onClick={() => setMoveItems(selectedItems)}
+                  >
+                    Move selected ({selectedItems.length})
+                  </button>
+                  <button
+                    className="btn-danger btn-small"
+                    onClick={() => setDeleteConfirm({ items: selectedItems })}
+                  >
+                    Delete selected ({selectedItems.length})
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           {canWrite && (
             <>
               <input ref={fileInput} type="file" multiple hidden onChange={upload} />
@@ -1226,21 +1322,27 @@ export default function Browser() {
       </div>
 
       {storageUsage && (
-        <div className="storage-usage-card" aria-label="Your storage usage">
+        <div
+          className={`storage-usage-card storage-usage-${storageLevel}`}
+          aria-label="Your storage usage"
+        >
           <strong>Your storage</strong>
           <span>{fmtSize(storageUsage.usedBytes)} used of {fmtSize(storageUsage.limitBytes)}</span>
-          <div className="storage-usage-track" role="progressbar"
+          <div
+            className="storage-usage-track"
+            role="progressbar"
             aria-label="Personal storage used"
             aria-valuemin="0"
             aria-valuemax={storageUsage.limitBytes}
-            aria-valuenow={storageUsage.usedBytes}>
+            aria-valuenow={storageUsage.usedBytes}
+            aria-valuetext={`${storagePercent.toFixed(0)}% used`}
+          >
             <div
               className="storage-usage-fill"
-              style={{ width: `${storageUsage.limitBytes
-                ? Math.min((storageUsage.usedBytes / storageUsage.limitBytes) * 100, 100)
-                : storageUsage.usedBytes ? 100 : 0}%` }}
+              style={{ width: `${storagePercent}%` }}
             />
           </div>
+          <span className="storage-usage-percent">{storagePercent.toFixed(0)}%</span>
         </div>
       )}
 
@@ -1306,67 +1408,11 @@ export default function Browser() {
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </label>
-        <div className="browser-toolbar-actions">
-          <span className="item-count">
-            {visibleFolders.length + visibleFiles.length} items
-          </span>
-          {selectedItems.length > 0 && (
-            <>
-              {selectedFileCount > 0 && (
-                <button
-                  className="btn-secondary btn-small"
-                  onClick={downloadSelected}
-                  disabled={bulkDownloading || !!downloadProgress}
-                  title={selectedFileCount === 1 ? 'Download the selected file' : 'Download selected files together as a ZIP'}
-                >
-                  {bulkDownloading
-                    ? 'Preparing download…'
-                    : selectedFileCount === 1
-                      ? 'Download selected file'
-                      : `Download as ZIP (${selectedFileCount})`}
-                </button>
-              )}
-              {canWrite && selectedItems.length > 0 && (
-                <button
-                  className="btn-secondary btn-small"
-                  onClick={compressSelected}
-                  disabled={compressing}
-                >
-                  {compressing ? 'Compressing…' : `Compress selected (${selectedItems.length})`}
-                </button>
-              )}
-              {canManageSelectedPermissions &&
-                (selectedItems.length === 1 || selectedItems.every((item) => item.type === 'file')) && (
-                <button
-                  className="btn-share btn-small"
-                  onClick={openSelectedPermissions}
-                >
-                  Permissions ({selectedItems.length === 1 ? 1 : selectedFileCount})
-                </button>
-              )}
-              {selectedCanWrite && (
-                <>
-                  <button
-                    className="btn-secondary btn-small"
-                    onClick={() => setMoveItems(selectedItems)}
-                  >
-                    Move selected ({selectedItems.length})
-                  </button>
-                  <button
-                    className="btn-danger btn-small"
-                    onClick={() => setDeleteConfirm({ items: selectedItems })}
-                  >
-                    Delete selected ({selectedItems.length})
-                  </button>
-                </>
-              )}
-            </>
-          )}
-        </div>
+        <span className="item-count">{visibleFolders.length + visibleFiles.length} items</span>
       </div>
       {canWrite && (
         <div
-          className="drop-zone"
+          className={`drop-zone${isDraggingFiles ? ' is-dragging' : ''}`}
           onDragOver={(e) => {
             if (hasDraggedFiles(e)) {
               e.preventDefault();
@@ -1376,9 +1422,11 @@ export default function Browser() {
           onDrop={handleDrop}
         >
           <span className="drop-zone-icon" aria-hidden="true">↑</span>
-          <span>
-            Drop files here to upload, or <button type="button" onClick={() => fileInput.current?.click()}>browse files</button>
-            {' '}or <button type="button" onClick={() => folderInput.current?.click()}>choose a folder</button>
+          <span aria-live="polite">
+            {isDraggingFiles
+              ? 'Release to upload files here'
+              : <>Drop files here to upload, or <button type="button" onClick={() => fileInput.current?.click()}>browse files</button>
+                {' '}or <button type="button" onClick={() => folderInput.current?.click()}>choose a folder</button></>}
           </span>
         </div>
       )}
@@ -1409,6 +1457,7 @@ export default function Browser() {
               <th className="file-name-heading">Name</th>
               <th>Owner</th>
               <th>Size</th>
+              <th>Last used</th>
               <th>Access</th>
               <th className="file-actions-heading">Actions</th>
             </tr>
@@ -1437,6 +1486,7 @@ export default function Browser() {
                       id: f.id,
                       type: 'folder',
                       name: f.name,
+                      sourceFolderId: f.parent_id,
                       team_id: f.team_id,
                       access: f.access,
                       canWrite: true,
@@ -1451,6 +1501,7 @@ export default function Browser() {
                 </td>
                 <td className="muted-cell">Folder</td>
                 <td className="muted-cell">—</td>
+                <td className="last-used-cell">{formatDateTime(f.last_used_at)}</td>
                 <td>
                   <span className={`badge access-badge ${f.access === 'read_write' ? 'badge-success' : 'badge-info'}`}>
                     {accessLabels[f.access] || f.access}
@@ -1509,6 +1560,7 @@ export default function Browser() {
                   </td>
                   <td>{file.uploaded_by || '—'}</td>
                   <td>{fmtSize(file.size)}</td>
+                  <td className="last-used-cell">{formatDateTime(file.last_used_at)}</td>
                   <td>
                     <span className={`badge access-badge ${fileCanWrite ? 'badge-success' : 'badge-info'}`}>
                       {accessLabels[file.access] || file.access}
@@ -1552,7 +1604,7 @@ export default function Browser() {
 
             {!visibleFolders.length && !visibleFiles.length && (
               <tr>
-                <td colSpan="6" className="center-text empty-row">
+                <td colSpan="7" className="center-text empty-row">
                   {normalizedSearch
                     ? 'No files or folders match your search.'
                     : parent ? 'This folder is empty.' : 'No folders or files have been shared with you yet.'}
