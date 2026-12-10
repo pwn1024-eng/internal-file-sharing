@@ -116,7 +116,7 @@ function FolderPermissionsDialog({ folder, onClose }) {
             <option value="read">Read only</option>
             <option value="read_write">Read & write</option>
           </select>
-          <button onClick={grant} disabled={!userId || loading}>
+          <button className="btn-success" onClick={grant} disabled={!userId || loading}>
             {loading ? 'Granting…' : 'Grant Access'}
           </button>
         </div>
@@ -250,7 +250,11 @@ function FilePermissionsDialog({ file, folder, onClose }) {
             <option value="read_write">Read & write</option>
             <option value="none">Restricted (No access - Hidden)</option>
           </select>
-          <button onClick={() => setPermission(userId, access)} disabled={!userId || loading}>
+          <button
+            className={access === 'none' ? 'btn-warning' : 'btn-success'}
+            onClick={() => setPermission(userId, access)}
+            disabled={!userId || loading}
+          >
             {loading ? 'Saving…' : 'Set File Access'}
           </button>
         </div>
@@ -290,7 +294,7 @@ function FilePermissionsDialog({ file, folder, onClose }) {
                     </td>
                     <td>
                       <button
-                        className="btn-secondary btn-small"
+                        className="btn-warning btn-small"
                         onClick={() => resetToInherit(p.user_id, p.username)}
                         title="Remove override and inherit folder permission"
                       >
@@ -374,7 +378,11 @@ function BulkFilePermissionsDialog({ files, onClose }) {
             <option value="read_write">Read & write</option>
             <option value="none">Restricted (No access - Hidden)</option>
           </select>
-          <button onClick={applyPermission} disabled={!userId || loading}>
+          <button
+            className={access === 'none' ? 'btn-warning' : 'btn-success'}
+            onClick={applyPermission}
+            disabled={!userId || loading}
+          >
             {loading ? 'Saving…' : 'Apply to Selected Files'}
           </button>
         </div>

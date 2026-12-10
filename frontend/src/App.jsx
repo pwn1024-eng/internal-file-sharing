@@ -28,6 +28,18 @@ function Layout({ children }) {
       ? window.Notification.permission
       : 'unsupported'
   ));
+  const notificationPromptKey = `shareNotificationPromptDismissed-${user.id}`;
+  const notificationUnavailableMessage = typeof window !== 'undefined' && !window.isSecureContext
+    ? 'This site is using HTTP. Browsers require HTTPS or localhost for system notifications. In-app alerts will still appear while the application is open.'
+    : 'This browser does not support system notifications. In-app alerts will still appear while the application is open.';
+  const [showNotificationPrompt, setShowNotificationPrompt] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const supported = window.isSecureContext && 'Notification' in window;
+    const permission = supported ? window.Notification.permission : 'unsupported';
+    return permission !== 'granted'
+      && permission !== 'denied'
+      && sessionStorage.getItem(notificationPromptKey) !== 'true';
+  });
   const isAdminPage = location.pathname === '/admin';
   const notificationCursor = useRef(null);
 
@@ -122,17 +134,34 @@ function Layout({ children }) {
   const enableBrowserNotifications = async () => {
     if (!window.isSecureContext || !('Notification' in window)) {
       setNotificationPermission('unsupported');
-      showInfo('Browser notifications require a secure connection; in-app alerts remain available');
+      showInfo('Browser notifications require HTTPS or localhost; in-app alerts remain available');
       return;
     }
     try {
       const permission = await window.Notification.requestPermission();
       setNotificationPermission(permission);
-      if (permission === 'granted') showSuccess('Browser notifications enabled');
-      else showInfo('Allow notifications for this site in your browser settings to receive share alerts');
+      if (permission === 'granted') {
+        setShowNotificationPrompt(false);
+        showSuccess('Browser notifications enabled');
+      } else if (permission === 'denied') {
+        setShowNotificationPrompt(false);
+        showInfo('Allow notifications for this site in your browser settings to receive share alerts');
+      } else {
+        showInfo('Choose Allow in your browser prompt to enable share notifications');
+      }
     } catch (error) {
       showError(error.message || 'Unable to request notification permission');
     }
+  };
+
+  const dismissNotificationPrompt = () => {
+    sessionStorage.setItem(notificationPromptKey, 'true');
+    setShowNotificationPrompt(false);
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem(notificationPromptKey);
+    logout();
   };
 
   return (
@@ -169,7 +198,7 @@ function Layout({ children }) {
             <strong>{user.username}</strong>
             <small>{teamName || user.role.replace(/_/g, ' ')}</small>
           </span>
-          <button className="sidebar-logout" onClick={logout} aria-label="Log out" title="Log out">
+          <button className="sidebar-logout" onClick={handleLogout} aria-label="Log out" title="Log out">
             ↪
           </button>
         </div>
@@ -197,6 +226,11 @@ function Layout({ children }) {
                 Notifications blocked
               </span>
             )}
+            {notificationPermission === 'unsupported' && (
+              <span className="notification-blocked" title="Browser notifications require HTTPS or localhost">
+                Notifications require HTTPS
+              </span>
+            )}
             <button
               type="button"
               className="theme-toggle"
@@ -212,6 +246,44 @@ function Layout({ children }) {
         </header>
         <main className="container">{children}</main>
       </div>
+      {showNotificationPrompt && (
+        <div className="modal-backdrop">
+          <section
+            className="modal-box notification-prompt"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="notification-prompt-title"
+          >
+            <div className="modal-header">
+              <h3 id="notification-prompt-title">Enable share notifications?</h3>
+            </div>
+            {notificationPermission === 'unsupported' ? (
+              <p className="subtitle">{notificationUnavailableMessage}</p>
+            ) : (
+              <p className="subtitle">
+                Allow browser notifications so you can be alerted when someone shares a file
+                or folder with you.
+              </p>
+            )}
+            <div className="modal-actions">
+              {notificationPermission === 'unsupported' ? (
+                <button className="btn-secondary" onClick={dismissNotificationPrompt}>
+                  Continue with in-app alerts
+                </button>
+              ) : (
+                <>
+                  <button className="btn-secondary" onClick={dismissNotificationPrompt}>
+                    Not now
+                  </button>
+                  <button className="btn-success" onClick={enableBrowserNotifications}>
+                    Enable notifications
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

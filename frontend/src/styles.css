@@ -177,12 +177,32 @@ button:disabled {
 }
 
 .btn-danger {
-  background: #ef4444;
+  background: #dc2626;
   color: #fff;
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: #dc2626;
+  background: #b91c1c;
+}
+
+.btn-warning {
+  background: #facc15;
+  color: #422006;
+}
+
+.btn-warning:hover:not(:disabled) {
+  background: #eab308;
+  color: #422006;
+}
+
+.btn-success {
+  background: #16a34a;
+  color: #fff;
+}
+
+.btn-success:hover:not(:disabled) {
+  background: #15803d;
+  color: #fff;
 }
 
 .btn-approve {
@@ -223,7 +243,7 @@ button:disabled {
   cursor: pointer;
 }
 
-.btn-small-danger:hover {
+.btn-small-danger:hover:not(:disabled) {
   background: #ef4444;
   color: #fff;
 }
@@ -1472,6 +1492,10 @@ body {
   white-space: nowrap;
 }
 
+.notification-prompt {
+  width: min(460px, 95vw);
+}
+
 .connection-indicator {
   width: 8px;
   height: 8px;
@@ -2332,7 +2356,7 @@ html[data-theme='dark'] .btn-share:hover:not(:disabled) {
 
 html[data-theme='dark'] .btn-primary,
 html[data-theme='dark'] .btn-primary:hover:not(:disabled),
-html[data-theme='dark'] .browser-actions button:not(.btn-secondary):not(.btn-share),
+html[data-theme='dark'] .browser-actions button:not(.btn-secondary):not(.btn-share):not(.btn-danger):not(.btn-warning):not(.btn-success):not(.btn-small-danger),
 html[data-theme='dark'] .team-create-form button,
 html[data-theme='dark'] .role-create-form button {
   background: #7041c3;
