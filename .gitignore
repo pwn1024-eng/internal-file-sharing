@@ -12,7 +12,6 @@ backend/data/*.db-shm
 # Environment files
 backend/.env
 certs/
-internal-ca/
 
 # Logs
 *.log

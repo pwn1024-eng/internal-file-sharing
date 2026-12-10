@@ -7,7 +7,31 @@ echo " HTTPS Frontend Port: 100 | Internal Backend Port: 101"
 echo "========================================="
 
 # Ensure persistence directories exist
-mkdir -p /app/backend/data /app/backend/storage
+mkdir -p /app/backend/data /app/backend/storage /etc/nginx/certs
+
+TLS_HOST=${TLS_HOST:-192.168.0.12}
+if [[ ! -s /etc/nginx/certs/server.crt || ! -s /etc/nginx/certs/server.key ]]; then
+    if [[ "$TLS_HOST" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+        TLS_SAN="IP:$TLS_HOST"
+    elif [[ "$TLS_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$ ]]; then
+        TLS_SAN="DNS:$TLS_HOST"
+    else
+        echo "TLS_HOST must be an IPv4 address or DNS hostname." >&2
+        exit 1
+    fi
+
+    echo "Generating a self-signed HTTPS certificate for $TLS_HOST..."
+    openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 825 \
+        -keyout /etc/nginx/certs/server.key \
+        -out /etc/nginx/certs/server.crt \
+        -subj "/CN=$TLS_HOST" \
+        -addext "subjectAltName=$TLS_SAN" \
+        -addext "basicConstraints=critical,CA:FALSE" \
+        -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
+        -addext "extendedKeyUsage=serverAuth"
+    chmod 600 /etc/nginx/certs/server.key
+    chmod 644 /etc/nginx/certs/server.crt
+fi
 
 cd /app/backend
 

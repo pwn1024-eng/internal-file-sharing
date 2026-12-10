@@ -85,12 +85,13 @@ and Nginx into one image. Configure the initial admin account in
 docker compose up --build -d
 ```
 
-Before starting the container, create the TLS files described in
-[Internal HTTPS](#internal-https). Open the app at `https://192.168.0.12:100`.
-Port `100` is HTTPS-only; the backend port is not published to the host. Compose
-persists the SQLite database and uploaded files in the `fileshare_data` and
-`fileshare_storage` volumes. The image excludes `backend/.env`; Compose loads it
-at runtime, so secrets are not baked into the image.
+On first start, the container generates a self-signed TLS certificate for
+`192.168.0.12` and saves it in the local `certs` directory. Open the app at
+`https://192.168.0.12:100`. Port `100` is HTTPS-only; the backend port is not
+published to the host. Compose persists the SQLite database and uploaded files
+in the `fileshare_data` and `fileshare_storage` volumes. The image excludes
+`backend/.env`; Compose loads it at runtime, so secrets are not baked into the
+image.
 
 To build the image for use without Compose:
 
@@ -101,9 +102,16 @@ docker run -d --name file-share-app \
   -e ADMIN_PASSWORD="replace-with-a-strong-password" \
   -v fileshare_data:/app/backend/data \
   -v fileshare_storage:/app/backend/storage \
-  -v "$PWD/certs:/etc/nginx/certs:ro" \
+  -v "$PWD/certs:/etc/nginx/certs" \
   file-share:latest
 ```
+
+The certificate directory must be writable by the container on first start.
+Set `TLS_HOST` to the IP address or DNS hostname users will use in the browser;
+for Compose, add it to `backend/.env`. The default is `192.168.0.12`. If you
+change `TLS_HOST` after the certificate was generated, remove
+`certs/server.crt` and `certs/server.key` and restart the container to generate
+a matching certificate.
 
 The bundled configuration permits files up to 10 GiB each and streams uploads
 through Nginx. If you use another reverse proxy, configure its request-body limit
@@ -116,62 +124,30 @@ encryption key separately.
 
 ### Internal HTTPS
 
-The Docker Nginx proxy listens for HTTPS on port `100`; it cannot also serve
-plain HTTP on that same port. For the example address `192.168.0.12`, the server
-certificate must contain `IP:192.168.0.12` as a Subject Alternative Name (SAN).
-You can also use an internal-only DNS name such as `fileshare.home.arpa`: create
-an A record for it in your router or internal DNS, and include
-`DNS:fileshare.home.arpa` in the certificate SAN. This does not require public
-DDNS or exposing the server to the internet.
+The container creates a self-signed certificate automatically, so no certificate
+tool or application is needed on client PCs and no external service is involved.
+TLS encrypts traffic, but because browsers do not trust this certificate by
+default, they will show a security warning (often a crossed-out HTTPS indicator).
+Users can proceed through the browser's warning page, but browser features that
+require a trusted secure context, such as notifications, may remain unavailable.
+Download warnings are controlled separately by each browser.
 
-Use your organization's internal CA when available. The following creates a
-small internal CA and a server certificate; run it in Bash with OpenSSL:
-
-```bash
-mkdir -p certs internal-ca
-
-cat > internal-ca/ca.ext <<'EOF'
-[v3_ca]
-basicConstraints = critical,CA:TRUE
-keyUsage = critical,keyCertSign,cRLSign
-subjectKeyIdentifier = hash
-EOF
-
-openssl genrsa -out internal-ca/ca.key 4096
-openssl req -x509 -new -key internal-ca/ca.key -sha256 -days 3650 \
-  -out internal-ca/ca.crt -subj "/CN=Internal File Share CA" \
-  -extfile internal-ca/ca.ext -extensions v3_ca
-
-openssl genrsa -out certs/server.key 2048
-openssl req -new -key certs/server.key -out certs/server.csr \
-  -subj "/CN=192.168.0.12"
-cat > certs/server.ext <<'EOF'
-basicConstraints = critical,CA:FALSE
-keyUsage = critical,digitalSignature,keyEncipherment
-extendedKeyUsage = serverAuth
-subjectAltName = IP:192.168.0.12,DNS:fileshare.home.arpa
-EOF
-openssl x509 -req -in certs/server.csr \
-  -CA internal-ca/ca.crt -CAkey internal-ca/ca.key -CAcreateserial \
-  -out certs/server.crt -days 825 -sha256 -extfile certs/server.ext
-```
-
-Keep `internal-ca/ca.key` private and backed up; do not copy it to the server or
-commit it. The container only needs `certs/server.crt` and `certs/server.key`.
-Install `internal-ca/ca.crt` in the trusted root certificate store on every
-client device (on Windows, import it under **Trusted Root Certification
-Authorities**). If client PCs are domain-joined, an administrator can distribute
-the CA certificate through Group Policy so users do not have to install it
-manually. Then open TCP port `100` on the server firewall and run:
+Port `100` serves HTTPS only; it cannot also serve plain HTTP on that port. Open
+TCP port `100` on the server firewall, then start the container:
 
 ```bash
 docker compose up --build -d
 ```
 
-Browse to `https://192.168.0.12:100` or, after setting up internal DNS,
-`https://fileshare.home.arpa:100`. The CA must be trusted by each client (manually
-or through Group Policy); an untrusted self-signed certificate still produces
-browser warnings and does not provide a secure browser context.
+Browse to `https://192.168.0.12:100`. Alternatively, use an internal-only DNS
+name such as `fileshare.home.arpa`: create a DNS record in your router or internal
+DNS, set `TLS_HOST=fileshare.home.arpa` in `backend/.env`, then remove the
+generated `certs/server.crt` and `certs/server.key` before restarting. Browse to
+`https://fileshare.home.arpa:100`. This does not require public DDNS or exposing
+the server to the internet. DNS resolves the name but does not remove the
+self-signed-certificate warning. To eliminate that warning, client devices need
+to trust a certificate issued by an internal CA (for example, through domain
+Group Policy) or a public CA.
 
 ## 3.2 Install dependencies (local development)
 

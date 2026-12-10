@@ -19,7 +19,7 @@ services:
     volumes:
       - fileshare_data:/app/backend/data
       - fileshare_storage:/app/backend/storage
-      - ./certs:/etc/nginx/certs:ro
+      - ./certs:/etc/nginx/certs
 
 volumes:
   fileshare_data:
