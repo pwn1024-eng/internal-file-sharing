@@ -86,12 +86,12 @@ docker compose up --build -d
 ```
 
 On first start, the container generates a self-signed TLS certificate for
-`192.168.0.12` and saves it in the local `certs` directory. Open the app at
+`192.168.0.12` and saves it in a persistent Docker volume. Open the app at
 `https://192.168.0.12:100`. Port `100` is HTTPS-only; the backend port is not
-published to the host. Compose persists the SQLite database and uploaded files
-in the `fileshare_data` and `fileshare_storage` volumes. The image excludes
-`backend/.env`; Compose loads it at runtime, so secrets are not baked into the
-image.
+published to the host. Compose persists the SQLite database, uploaded files,
+and certificate in the `fileshare_data`, `fileshare_storage`, and
+`fileshare_certs` volumes. The image excludes `backend/.env`; Compose loads it
+at runtime, so secrets are not baked into the image.
 
 To build the image for use without Compose:
 
@@ -106,12 +106,16 @@ docker run -d --name file-share-app \
   file-share:latest
 ```
 
-The certificate directory must be writable by the container on first start.
-Set `TLS_HOST` to the IP address or DNS hostname users will use in the browser;
-for Compose, add it to `backend/.env`. The default is `192.168.0.12`. If you
-change `TLS_HOST` after the certificate was generated, remove
-`certs/server.crt` and `certs/server.key` and restart the container to generate
-a matching certificate.
+For the standalone `docker run` command, the host `certs` directory must be
+writable by the container on first start. Set `TLS_HOST` to the IP address or
+DNS hostname users will use in the browser; for Compose, add it to
+`backend/.env`, or pass it with `-e TLS_HOST=...` to `docker run`. The default is
+`192.168.0.12`. To change the hostname after certificate generation, remove the
+existing certificate and key before restarting. With Compose, run
+`docker compose exec fileshare rm -f /etc/nginx/certs/server.crt /etc/nginx/certs/server.key`
+and then `docker compose restart fileshare`. With standalone Docker, remove
+`certs/server.crt` and `certs/server.key` from the host directory before
+restarting the container.
 
 The bundled configuration permits files up to 10 GiB each and streams uploads
 through Nginx. If you use another reverse proxy, configure its request-body limit
@@ -142,12 +146,18 @@ docker compose up --build -d
 Browse to `https://192.168.0.12:100`. Alternatively, use an internal-only DNS
 name such as `fileshare.home.arpa`: create a DNS record in your router or internal
 DNS, set `TLS_HOST=fileshare.home.arpa` in `backend/.env`, then remove the
-generated `certs/server.crt` and `certs/server.key` before restarting. Browse to
-`https://fileshare.home.arpa:100`. This does not require public DDNS or exposing
-the server to the internet. DNS resolves the name but does not remove the
-self-signed-certificate warning. To eliminate that warning, client devices need
-to trust a certificate issued by an internal CA (for example, through domain
-Group Policy) or a public CA.
+existing certificate from the Compose volume and restart:
+
+```bash
+docker compose exec fileshare rm -f /etc/nginx/certs/server.crt /etc/nginx/certs/server.key
+docker compose restart fileshare
+```
+
+Browse to `https://fileshare.home.arpa:100`. This does not require public DDNS or
+exposing the server to the internet. DNS resolves the name but does not remove
+the self-signed-certificate warning. To eliminate that warning, client devices
+need to trust a certificate issued by an internal CA (for example, through
+domain Group Policy) or a public CA.
 
 ## 3.2 Install dependencies (local development)
 

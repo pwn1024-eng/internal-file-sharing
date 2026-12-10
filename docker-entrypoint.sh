@@ -10,7 +10,11 @@ echo "========================================="
 mkdir -p /app/backend/data /app/backend/storage /etc/nginx/certs
 
 TLS_HOST=${TLS_HOST:-192.168.0.12}
-if [[ ! -s /etc/nginx/certs/server.crt || ! -s /etc/nginx/certs/server.key ]]; then
+TLS_CERT=/etc/nginx/certs/server.crt
+TLS_KEY=/etc/nginx/certs/server.key
+if [[ ! -s "$TLS_CERT" || ! -s "$TLS_KEY" ]] \
+    || ! openssl x509 -in "$TLS_CERT" -noout >/dev/null 2>&1 \
+    || ! openssl pkey -in "$TLS_KEY" -noout >/dev/null 2>&1; then
     if [[ "$TLS_HOST" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
         TLS_SAN="IP:$TLS_HOST"
     elif [[ "$TLS_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$ ]]; then
@@ -32,6 +36,15 @@ if [[ ! -s /etc/nginx/certs/server.crt || ! -s /etc/nginx/certs/server.key ]]; t
     chmod 600 /etc/nginx/certs/server.key
     chmod 644 /etc/nginx/certs/server.crt
 fi
+
+if [[ ! -s "$TLS_CERT" || ! -s "$TLS_KEY" ]]; then
+    echo "TLS certificate or private key was not created; refusing to start." >&2
+    exit 1
+fi
+openssl x509 -in "$TLS_CERT" -noout >/dev/null
+openssl pkey -in "$TLS_KEY" -noout >/dev/null
+echo "TLS certificate and private key are ready."
+nginx -t
 
 cd /app/backend
 
