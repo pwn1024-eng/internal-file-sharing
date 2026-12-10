@@ -52,13 +52,20 @@ router.get('/', (req, res) => {
       const sharedFolders = db.prepare(`SELECT f.* FROM folders f
                                         JOIN folder_permissions p ON p.folder_id = f.id
                                         WHERE p.user_id = ?`).all(user.id);
-      const sharedFileFolders = db.prepare(`SELECT DISTINCT folder.* FROM folders folder
-                                            JOIN files file ON file.folder_id = folder.id
-                                            JOIN file_permissions p ON p.file_id = file.id
-                                            WHERE p.user_id = ?`).all(user.id);
-      rows = [...new Map([...rows, ...sharedFolders, ...sharedFileFolders].map((f) => [f.id, f])).values()];
+      rows = [...new Map([...rows, ...sharedFolders].map((f) => [f.id, f])).values()];
     }
     rows = rows.filter((f) => A.canReadFolderEntry(user, f));
+    const sharedFiles = ['admin', 'infra'].includes(user.role) ? [] :
+      db.prepare(`SELECT f.id, f.folder_id, f.original_name, f.size, f.mime, f.created_at,
+                         u.username AS uploaded_by, folder.name AS folder_name, folder.team_id
+                  FROM files f
+                  JOIN folders folder ON folder.id = f.folder_id
+                  JOIN file_permissions p ON p.file_id = f.id
+                  LEFT JOIN users u ON u.id = f.uploaded_by
+                  WHERE p.user_id = ? AND p.access IN ('read', 'read_write')
+                  ORDER BY f.original_name`).all(user.id)
+        .filter((file) => !A.canRead(user, A.getFolder(file.folder_id)) && A.canReadFile(user, file))
+        .map((file) => ({ ...file, access: A.getFileAccess(user, file) }));
     return res.json({
       current: null,
       breadcrumbs: [],
@@ -66,7 +73,7 @@ router.get('/', (req, res) => {
       canManage: false,
       canCreateFolders: false,
       folders: rows.map((f) => ({ ...f, access: A.getAccess(user, f) })),
-      files: [],
+      files: sharedFiles,
     });
   }
 
@@ -81,8 +88,10 @@ router.get('/', (req, res) => {
     .filter((f) => A.canRead(user, f));
 
   const rawFiles = db
-    .prepare(`SELECT f.id, f.folder_id, f.original_name, f.size, f.mime, f.created_at, u.username AS uploaded_by
+    .prepare(`SELECT f.id, f.folder_id, f.original_name, f.size, f.mime, f.created_at,
+                     u.username AS uploaded_by, folder.name AS folder_name, folder.team_id
               FROM files f LEFT JOIN users u ON u.id = f.uploaded_by
+              JOIN folders folder ON folder.id = f.folder_id
               WHERE f.folder_id = ? ORDER BY f.original_name`)
     .all(parentId);
 

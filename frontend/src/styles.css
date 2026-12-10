@@ -1993,3 +1993,165 @@ body {
     font-size: 12px;
   }
 }
+
+:root {
+  color-scheme: light;
+  --app-bg: #f7f5fc;
+  --surface: #ffffff;
+  --surface-muted: #f1eef9;
+  --text-primary: #211a35;
+  --text-secondary: #716982;
+  --border-color: #e4deef;
+  --accent-purple: #7041c3;
+  --accent-violet: #8b5cf6;
+  --accent-orange: #ef8b32;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --app-bg: #171321;
+  --surface: #211b2e;
+  --surface-muted: #2b243a;
+  --text-primary: #f3effa;
+  --text-secondary: #b6abc9;
+  --border-color: #3a304b;
+  --accent-purple: #a77af5;
+  --accent-violet: #bd9aff;
+  --accent-orange: #ffad63;
+}
+
+body {
+  background: var(--app-bg);
+  color: var(--text-primary);
+}
+
+button,
+.btn-primary {
+  background: var(--accent-purple);
+}
+
+button:hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
+  background: #59319f;
+}
+
+.btn-share {
+  background: var(--accent-violet);
+}
+
+.app-sidebar,
+.app-topbar,
+.card,
+.table-wrapper,
+.modal-box,
+.team-card,
+.policy-row,
+.workspace-card,
+.storage-usage-card,
+.browser-toolbar,
+.drop-zone,
+.upload-progress-box,
+.download-progress-box,
+.move-dialog,
+.move-sidebar,
+.move-browser,
+.move-footer {
+  background: var(--surface);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+.app-brand,
+.app-brand strong,
+.sidebar-user-details strong,
+.app-topbar strong,
+.browser-heading h1,
+.policy-info strong,
+.team-card h4,
+.modal-header h3 {
+  color: var(--text-primary);
+}
+
+.app-brand small,
+.workspace-label,
+.workspace-card-label,
+.sidebar-user-details small,
+.subtitle,
+.policy-desc,
+.team-card-meta,
+.browser-description,
+.muted-cell {
+  color: var(--text-secondary);
+}
+
+input,
+select {
+  background: var(--surface);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+.btn-secondary {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--border-color);
+}
+
+.tab-btn.active,
+.sidebar-nav a.active {
+  background: linear-gradient(120deg, var(--accent-purple), var(--accent-violet));
+  color: #fff;
+}
+
+.app-brand-icon {
+  background: linear-gradient(135deg, #eee5ff, #fff0df);
+  color: var(--accent-purple);
+}
+
+.connection-indicator {
+  background: var(--accent-orange);
+}
+
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--accent-purple);
+  font-size: 17px;
+}
+
+.theme-toggle:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+html[data-theme='dark'] .btn-secondary:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .sidebar-nav a,
+html[data-theme='dark'] .sidebar-logout,
+html[data-theme='dark'] .role-tag,
+html[data-theme='dark'] .item-count,
+html[data-theme='dark'] .crumb-link,
+html[data-theme='dark'] .file-name {
+  color: var(--text-secondary);
+}
+
+html[data-theme='dark'] .table-wrapper table th,
+html[data-theme='dark'] .table-wrapper table td {
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+.role-create-form {
+  margin: 18px 0;
+}

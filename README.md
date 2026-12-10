@@ -16,14 +16,17 @@ An internal-network file sharing application with signup/login, team-based group
 - Signup and login (JWT auth, bcrypt password hashing)
 - New signups are **pending** until an admin approves them and assigns a role and team
 - Teams (groups), each with its own root folder on disk
+- HR is included as a starter group; existing Engineering data is retained when the starter group is renamed
 - Create folders; upload multiple files or a folder tree; move, rename, delete, and inspect file/folder details
 - Download one selected file in its original format or download multiple selected files together as a ZIP
+- Files shared without their containing folder appear as individual files; read & write grants allow file actions and download
 - Compress selected files or folders into an encrypted ZIP file and extract ZIP archives into a new folder
 - AES-256-GCM encryption for newly uploaded file contents, with authenticated decryption on download
 - Upload files up to 10 GiB each (subject to the user's storage quota and available disk space)
 - Role-based access (see the matrix below)
 - Team leads grant folder access to seniors, juniors and interns; admins can enable cross-team sharing
-- Admin controls the **maximum access level (read-only or read & write) per role**
+- Admins can add custom roles, assign them to users, and control each role's maximum access level (read-only or read & write)
+- Light and dark themes with a purple, violet, and orange color palette
 - Admin-configurable per-user storage quota (default: 1 GiB)
 - Folders and files are saved on disk under `backend/storage/`
 - Audit log of key actions
@@ -42,9 +45,11 @@ An internal-network file sharing application with signup/login, team-based group
 
 **Role policy (admin-controlled):** `reporting_manager`, `team_lead`, `senior`, `junior`, and `intern` each have a maximum access level (`read` or `read_write`). Defaults: reporting manager, team lead, and senior = `read_write`; junior and intern = `read`. Grant requests are checked against the recipient's cap, and effective access is re-checked on every request.
 
+Admins can add custom roles from **Administration → Roles & Permissions** and set their access ceiling there. Existing built-in roles are preserved.
+
 **Permission inheritance:** a grant on a folder applies to all its sub-folders and files.
 
-Only admins can rename files and non-root folders. Team root folders remain fixed to their team.
+Users with read & write access can rename files; only admins can rename non-root folders. Team root folders remain fixed to their team.
 
 ### File encryption
 

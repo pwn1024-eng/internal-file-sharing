@@ -24,8 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'intern'
-    CHECK (role IN ('admin','infra','reporting_manager','team_lead','senior','junior','intern')),
+  role TEXT NOT NULL DEFAULT 'intern',
   team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
   storage_limit_bytes INTEGER,
   status TEXT NOT NULL DEFAULT 'pending'
@@ -76,7 +75,7 @@ CREATE TABLE IF NOT EXISTS file_permissions (
 );
 
 CREATE TABLE IF NOT EXISTS role_policies (
-  role TEXT PRIMARY KEY CHECK (role IN ('reporting_manager','team_lead','senior','junior','intern')),
+  role TEXT PRIMARY KEY,
   max_access TEXT NOT NULL CHECK (max_access IN ('read','read_write'))
 );
 
@@ -104,13 +103,14 @@ CREATE INDEX IF NOT EXISTS idx_file_perm_file ON file_permissions(file_id);
 try {
   const usersSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get()?.sql || '';
   const userColumns = db.prepare("PRAGMA table_info(users)").all();
-  if (!userColumns.some((column) => column.name === 'storage_limit_bytes')) {
+  const hasStorageLimit = userColumns.some((column) => column.name === 'storage_limit_bytes');
+  if (!hasStorageLimit) {
     db.exec('ALTER TABLE users ADD COLUMN storage_limit_bytes INTEGER');
   }
   if (!db.prepare('PRAGMA table_info(files)').all().some((column) => column.name === 'encrypted')) {
     db.exec('ALTER TABLE files ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0');
   }
-  if (!usersSql.includes('reporting_manager')) {
+  if (usersSql.includes('CHECK (role IN')) {
     db.pragma('foreign_keys = OFF');
     db.exec(`
       CREATE TABLE users_migrated (
@@ -118,8 +118,7 @@ try {
         username TEXT NOT NULL UNIQUE,
         email TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL,
-        role TEXT NOT NULL DEFAULT 'intern'
-          CHECK (role IN ('admin','infra','reporting_manager','team_lead','senior','junior','intern')),
+        role TEXT NOT NULL DEFAULT 'intern',
         team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
         storage_limit_bytes INTEGER,
         status TEXT NOT NULL DEFAULT 'pending'
@@ -127,7 +126,8 @@ try {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
       );
       INSERT INTO users_migrated (id, username, email, password_hash, role, team_id, storage_limit_bytes, status, created_at)
-        SELECT id, username, email, password_hash, role, team_id, NULL, status, created_at FROM users;
+        SELECT id, username, email, password_hash, role, team_id,
+               ${hasStorageLimit ? 'storage_limit_bytes' : 'NULL'}, status, created_at FROM users;
       DROP TABLE users;
       ALTER TABLE users_migrated RENAME TO users;
     `);
@@ -139,11 +139,11 @@ try {
 
 try {
   const policiesSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='role_policies'").get()?.sql || '';
-  if (!policiesSql.includes('reporting_manager')) {
+  if (policiesSql.includes('CHECK (role IN')) {
     db.pragma('foreign_keys = OFF');
     db.exec(`
       CREATE TABLE role_policies_migrated (
-        role TEXT PRIMARY KEY CHECK (role IN ('reporting_manager','team_lead','senior','junior','intern')),
+        role TEXT PRIMARY KEY,
         max_access TEXT NOT NULL CHECK (max_access IN ('read','read_write'))
       );
       INSERT OR IGNORE INTO role_policies_migrated SELECT * FROM role_policies;

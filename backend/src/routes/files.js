@@ -617,9 +617,12 @@ router.get('/:id/download', (req, res) => {
     });
 });
 
-router.post('/:id/rename', requireRole('admin'), (req, res) => {
+router.post('/:id/rename', (req, res) => {
   const file = db.prepare('SELECT * FROM files WHERE id = ?').get(Number(req.params.id));
   if (!file) return res.status(404).json({ error: 'File not found' });
+  const folder = A.getFolder(file.folder_id);
+  if (!folder) return res.status(404).json({ error: 'File folder not found' });
+  if (!A.canWriteFile(req.user, file)) return res.status(403).json({ error: 'Read & write access required' });
 
   const requestedName = req.body?.name;
   if (typeof requestedName !== 'string' || !requestedName.trim()) {
@@ -632,8 +635,6 @@ router.post('/:id/rename', requireRole('admin'), (req, res) => {
     return res.status(409).json({ error: 'A file with that name already exists in this folder' });
   }
 
-  const folder = A.getFolder(file.folder_id);
-  if (!folder) return res.status(404).json({ error: 'File folder not found' });
   const oldPath = absPath(path.posix.join(folder.disk_path, file.stored_name));
   const newPath = absPath(path.posix.join(folder.disk_path, newName));
   if (oldPath !== newPath && fs.existsSync(newPath)) {

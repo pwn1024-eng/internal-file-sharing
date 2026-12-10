@@ -22,10 +22,21 @@ if (!existingAdmin) {
   console.log(`Admin password updated to match .env: ${existingAdmin.username}`);
 }
 
+// Preserve the existing Engineering group's data while updating its displayed name.
+const engineering = db.prepare("SELECT id FROM teams WHERE LOWER(name) = 'engineering'").get();
+const hr = db.prepare("SELECT id FROM teams WHERE LOWER(name) = 'hr'").get();
+if (engineering && !hr) {
+  const renameEngineering = db.transaction(() => {
+    db.prepare('UPDATE teams SET name = ? WHERE id = ?').run('HR', engineering.id);
+    db.prepare('UPDATE folders SET name = ? WHERE team_id = ? AND parent_id IS NULL').run('HR', engineering.id);
+  });
+  renameEngineering();
+}
+
 // Starter teams (edit freely, or create them later from the Admin page)
-for (const name of ['Engineering', 'Infra', 'Design']) {
+for (const name of ['HR', 'Infra', 'Design']) {
   const slug = slugify(name);
-  if (db.prepare('SELECT 1 FROM teams WHERE slug = ?').get(slug)) continue;
+  if (db.prepare('SELECT 1 FROM teams WHERE slug = ? OR LOWER(name) = LOWER(?)').get(slug, name)) continue;
   const t = db.prepare('INSERT INTO teams (name, slug) VALUES (?, ?)').run(name, slug);
   db.prepare('INSERT INTO folders (name, parent_id, team_id, disk_path) VALUES (?, NULL, ?, ?)')
     .run(name, t.lastInsertRowid, slug);

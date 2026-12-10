@@ -27,6 +27,8 @@ export default function Admin() {
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [activities, setActivities] = useState([]);
   const [teamName, setTeamName] = useState('');
+  const [newRoleName, setNewRoleName] = useState('');
+  const [roleSaving, setRoleSaving] = useState(false);
   const [editingTeam, setEditingTeam] = useState(null);
   const [teamEditName, setTeamEditName] = useState('');
   const [teamEditSaving, setTeamEditSaving] = useState(false);
@@ -88,6 +90,23 @@ export default function Admin() {
       loadData();
     } catch (e) {
       toast.error(errMsg(e));
+    }
+  };
+
+  const addRole = async (e) => {
+    e.preventDefault();
+    const role = newRoleName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!role) return;
+    setRoleSaving(true);
+    try {
+      await api.post('/policies', { role, max_access: 'read' });
+      toast.success(`Added role "${role.replace(/_/g, ' ')}"`);
+      setNewRoleName('');
+      loadData();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setRoleSaving(false);
     }
   };
 
@@ -258,7 +277,7 @@ export default function Admin() {
               className={`tab-btn ${activeTab === 'policies' ? 'active' : ''}`}
               onClick={() => setActiveTab('policies')}
             >
-              ⚙️ Role Policies
+              ⚙️ Roles & Permissions
             </button>
             <button
               className={`tab-btn ${activeTab === 'teams' ? 'active' : ''}`}
@@ -328,7 +347,9 @@ export default function Admin() {
               <tbody>
                 {filteredUsers.map((u) => {
                   const isSelf = u.id === user.id;
-                  const roleOptions = isAdmin ? ALL_ROLES : MANAGER_ROLES;
+                  const roleOptions = isAdmin
+                    ? Array.from(new Set([...ALL_ROLES, ...policies.map((policy) => policy.role)]))
+                    : MANAGER_ROLES;
 
                   return (
                     <tr key={u.id} className={u.status === 'pending' ? 'row-pending' : ''}>
@@ -563,11 +584,24 @@ export default function Admin() {
       {/* 3. POLICIES TAB (Admin only) */}
       {isAdmin && activeTab === 'policies' && (
         <div className="card">
-          <h3>Role Access Ceilings</h3>
+          <h3>Roles & Permissions</h3>
           <p className="subtitle">
-            Defines the maximum folder and file access each role can receive. New grants above this cap are rejected,
-            and existing grants cannot exceed it.
+            Add roles and set their maximum folder and file access. Existing built-in roles are preserved; access grants
+            above a role's limit are rejected.
           </p>
+          <form className="row role-create-form" onSubmit={addRole}>
+            <input
+              value={newRoleName}
+              onChange={(e) => setNewRoleName(e.target.value)}
+              placeholder="New role name (for example, Editor)"
+              aria-label="New role name"
+              maxLength={40}
+              style={{ flex: 1, minWidth: 220 }}
+            />
+            <button type="submit" disabled={!newRoleName.trim() || roleSaving}>
+              {roleSaving ? 'Adding…' : '+ Add role'}
+            </button>
+          </form>
           <div className="policy-list">
             {policies.map((p) => (
               <div className="policy-row" key={p.role}>
@@ -621,7 +655,6 @@ export default function Admin() {
                 <div key={t.id} className="team-card">
                   <div className="team-card-header">
                     <h4>📁 {t.name}</h4>
-                    <span className="slug-tag">slug: {t.slug}</span>
                   </div>
                   <p className="team-card-meta">
                     👥 {memberCount} {memberCount === 1 ? 'member' : 'members'}

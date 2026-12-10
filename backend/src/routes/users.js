@@ -96,7 +96,6 @@ router.get('/team/:teamId', requireRole('admin', 'reporting_manager', 'team_lead
 router.patch('/:id', requireRole('admin', 'reporting_manager'), (req, res) => {
   const id = Number(req.params.id);
   const { role, team_id, status, storage_limit_bytes } = req.body || {};
-  const allRoles = ['admin', 'infra', 'reporting_manager', 'team_lead', 'senior', 'junior', 'intern'];
   const managerAssignableRoles = ['team_lead', 'senior', 'junior', 'intern'];
   const statuses = ['pending', 'active', 'disabled'];
 
@@ -107,7 +106,10 @@ router.patch('/:id', requireRole('admin', 'reporting_manager'), (req, res) => {
     return res.status(400).json({ error: 'You cannot change your own role or status' });
   }
 
-  if (role && !allRoles.includes(role)) return res.status(400).json({ error: 'Invalid role' });
+  if (role && !['admin', 'infra'].includes(role) &&
+      !db.prepare('SELECT 1 FROM role_policies WHERE role = ?').get(role)) {
+    return res.status(400).json({ error: 'Invalid role' });
+  }
   if (status && !statuses.includes(status)) return res.status(400).json({ error: 'Invalid status' });
   if (req.user.role !== 'admin' && storage_limit_bytes !== undefined) {
     return res.status(403).json({ error: 'Only admins can set storage limits' });

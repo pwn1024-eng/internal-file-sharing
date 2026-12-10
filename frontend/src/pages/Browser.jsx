@@ -719,7 +719,8 @@ export default function Browser() {
         original_name: file.original_name,
         size: file.size,
         sourceFolderId: file.folder_id,
-        team_id: data.current?.team_id,
+        folder_id: file.folder_id,
+        team_id: file.team_id || data.current?.team_id,
         access: file.access,
         canWrite: file.access === 'read_write',
       })),
@@ -763,7 +764,12 @@ export default function Browser() {
       if (selected.type === 'folder') {
         setSharingFolder(selected);
       } else {
-        setPermFile({ id: selected.id, original_name: selected.name });
+        setPermFile({
+          id: selected.id,
+          original_name: selected.name,
+          folder_id: selected.folder_id,
+          team_id: selected.team_id,
+        });
       }
       return;
     }
@@ -1158,7 +1164,7 @@ export default function Browser() {
     ['Access', accessLabels[detailsItem.access] || detailsItem.access || '—'],
     ['Location', detailsItem.type === 'folder'
       ? detailsItem.disk_path || '—'
-      : data.current?.name || '—'],
+      : detailsItem.folder_name || data.current?.name || '—'],
     ['Created', detailsItem.created_at ? new Date(`${detailsItem.created_at.replace(' ', 'T')}Z`).toLocaleString() : '—'],
   ] : [];
 
@@ -1179,7 +1185,7 @@ export default function Browser() {
           <p className="browser-description">
             {data.current
               ? 'Files and folders shared with your team.'
-              : 'Browse the team folders you have permission to access.'}
+              : 'Browse folders and files shared directly with you.'}
             {parent && <span className="crumb-badge">{accessLabels[data.access] || 'Access'}</span>}
           </p>
         </div>
@@ -1490,7 +1496,8 @@ export default function Browser() {
                         name: file.original_name,
                         original_name: file.original_name,
                         size: file.size,
-                        team_id: data.current?.team_id,
+                        folder_id: file.folder_id,
+                        team_id: file.team_id || data.current?.team_id,
                         access: file.access,
                         canWrite: fileCanWrite,
                       }, e.target.checked)}
@@ -1530,7 +1537,7 @@ export default function Browser() {
                         Extract
                       </button>
                     )}
-                    {user?.role === 'admin' && (
+                    {fileCanWrite && (
                       <button
                         className="btn-secondary btn-small"
                         onClick={() => openRename({ id: file.id, name: file.original_name, type: 'file' })}
@@ -1548,7 +1555,7 @@ export default function Browser() {
                 <td colSpan="6" className="center-text empty-row">
                   {normalizedSearch
                     ? 'No files or folders match your search.'
-                    : parent ? 'This folder is empty.' : 'No folders have been shared with you yet.'}
+                    : parent ? 'This folder is empty.' : 'No folders or files have been shared with you yet.'}
                 </td>
               </tr>
             )}
@@ -1575,10 +1582,10 @@ export default function Browser() {
       )}
 
       {/* Individual File Permissions Dialog */}
-      {permFile && data.current && (
+      {permFile && (
         <FilePermissionsDialog
           file={permFile}
-          folder={data.current}
+          folder={{ id: permFile.folder_id, team_id: permFile.team_id }}
           onClose={() => {
             setPermFile(null);
             load();

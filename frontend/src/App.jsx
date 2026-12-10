@@ -22,7 +22,13 @@ function Layout({ children }) {
   const location = useLocation();
   const canAccessAdmin = user.role === 'admin' || user.role === 'reporting_manager';
   const [teamName, setTeamName] = useState('');
+  const [theme, setTheme] = useState(() => localStorage.getItem('theme') === 'dark' ? 'dark' : 'light');
   const isAdminPage = location.pathname === '/admin';
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     if (!user.team_id) return;
@@ -82,6 +88,15 @@ function Layout({ children }) {
           </div>
           <div className="topbar-user">
             <span className="connection-indicator" aria-hidden="true" />
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
+              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+              title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+            >
+              {theme === 'light' ? '☾' : '☀'}
+            </button>
             <span>{user.username}</span>
             <span className="role-tag">{user.role.replace(/_/g, ' ')}</span>
           </div>
