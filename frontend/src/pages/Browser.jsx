@@ -725,7 +725,7 @@ export default function Browser() {
   );
   const selectableItems = [
     ...visibleFolders
-      .filter((folder) => folder.access === 'read_write' && !!folder.parent_id)
+      .filter((folder) => ['read', 'read_write'].includes(folder.access))
       .map((folder) => ({
         key: `folder:${folder.id}`,
         id: folder.id,
@@ -734,7 +734,7 @@ export default function Browser() {
         sourceFolderId: folder.parent_id,
         team_id: folder.team_id,
         access: folder.access,
-        canWrite: true,
+        canWrite: folder.access === 'read_write' && !!folder.parent_id,
       })),
     ...visibleFiles
       .filter((file) => ['read', 'read_write'].includes(file.access))
@@ -754,6 +754,17 @@ export default function Browser() {
   ];
   const selectedFileCount = selectedItems.filter((item) => item.type === 'file').length;
   const selectedCanWrite = selectedItems.every((item) => item.canWrite !== false);
+  const singleSelectedItem = selectedItems.length === 1 ? selectedItems[0] : null;
+  const selectedFile = singleSelectedItem?.type === 'file'
+    ? data.files.find((file) => file.id === singleSelectedItem.id)
+    : null;
+  const canRenameSelected = singleSelectedItem?.type === 'file'
+    ? singleSelectedItem.canWrite
+    : singleSelectedItem?.type === 'folder' && user?.role === 'admin' && !!singleSelectedItem.sourceFolderId;
+  const canExtractSelected = selectedFile &&
+    selectedFile.original_name.toLowerCase().endsWith('.zip') &&
+    selectedFile.access === 'read_write' &&
+    canWrite;
   const selectedKeys = new Set(selectedItems.map((item) => item.key));
   const selectedVisibleCount = selectableItems.filter((item) => selectedKeys.has(item.key)).length;
   const canManageSelectedPermissions = ['admin', 'reporting_manager', 'team_lead'].includes(user?.role) &&
@@ -1199,11 +1210,31 @@ export default function Browser() {
                   {bulkDownloading
                     ? 'Preparing download…'
                     : selectedFileCount === 1
-                      ? 'Download selected file'
+                      ? 'Download'
                       : `Download as ZIP (${selectedFileCount})`}
                 </button>
               )}
-              {canWrite && (
+              {canExtractSelected && (
+                <button
+                  className="btn-secondary btn-small"
+                  onClick={() => extractArchive(selectedFile)}
+                >
+                  Extract
+                </button>
+              )}
+              {canRenameSelected && (
+                <button
+                  className="btn-secondary btn-small"
+                  onClick={() => openRename({
+                    id: singleSelectedItem.id,
+                    name: singleSelectedItem.name,
+                    type: singleSelectedItem.type,
+                  })}
+                >
+                  Rename
+                </button>
+              )}
+              {canWrite && selectedCanWrite && (
                 <button
                   className="btn-secondary btn-small"
                   onClick={compressSelected}
@@ -1394,13 +1425,13 @@ export default function Browser() {
               <th>Size</th>
               <th>Last used</th>
               <th>Access</th>
-              <th className="file-actions-heading">Actions</th>
+              <th className="file-details-heading">Details</th>
             </tr>
           </thead>
           <tbody>
             {/* Subfolders */}
             {visibleFolders.map((f) => {
-              const canDeleteFolder = f.access === 'read_write' && !!f.parent_id;
+              const folderSelectable = ['read', 'read_write'].includes(f.access);
               const key = `folder:${f.id}`;
               return (
               <tr
@@ -1415,7 +1446,7 @@ export default function Browser() {
                     type="checkbox"
                     aria-label={`Select folder ${f.name}`}
                     checked={selectedKeys.has(key)}
-                    disabled={!canDeleteFolder}
+                    disabled={!folderSelectable}
                     onChange={(e) => toggleSelection({
                       key,
                       id: f.id,
@@ -1424,7 +1455,7 @@ export default function Browser() {
                       sourceFolderId: f.parent_id,
                       team_id: f.team_id,
                       access: f.access,
-                      canWrite: true,
+                      canWrite: f.access === 'read_write' && !!f.parent_id,
                     }, e.target.checked)}
                   />
                 </td>
@@ -1442,21 +1473,13 @@ export default function Browser() {
                     {accessLabels[f.access] || f.access}
                   </span>
                 </td>
-                <td className="file-actions-heading">
+                <td className="file-details-heading">
                   <button
                     className="btn-secondary btn-small"
                     onClick={() => setDetailsItem({ ...f, type: 'folder' })}
                   >
                     Details
                   </button>
-                  {user?.role === 'admin' && f.parent_id && (
-                      <button
-                        className="btn-secondary btn-small"
-                        onClick={() => openRename({ id: f.id, name: f.name, type: 'folder' })}
-                      >
-                        Rename
-                      </button>
-                  )}
                 </td>
               </tr>
             );
@@ -1501,37 +1524,13 @@ export default function Browser() {
                       {accessLabels[file.access] || file.access}
                     </span>
                   </td>
-                  <td className="file-actions-heading">
+                  <td className="file-details-heading">
                     <button
                       className="btn-secondary btn-small"
                       onClick={() => setDetailsItem({ ...file, type: 'file' })}
                     >
                       Details
                     </button>
-                    <button
-                      className="btn-secondary btn-small"
-                      onClick={() => download(file, true)}
-                      disabled={!!downloadProgress}
-                      title="Download this file using your browser's normal download settings"
-                    >
-                      Download
-                    </button>
-                    {file.original_name.toLowerCase().endsWith('.zip') && fileCanWrite && canWrite && (
-                      <button
-                        className="btn-secondary btn-small"
-                        onClick={() => extractArchive(file)}
-                      >
-                        Extract
-                      </button>
-                    )}
-                    {fileCanWrite && (
-                      <button
-                        className="btn-secondary btn-small"
-                        onClick={() => openRename({ id: file.id, name: file.original_name, type: 'file' })}
-                      >
-                        Rename
-                      </button>
-                    )}
                   </td>
                 </tr>
               );
