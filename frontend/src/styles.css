@@ -1573,6 +1573,15 @@ body {
 
 .browser-actions {
   display: flex;
+  flex: 1 1 600px;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.browser-primary-actions {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
@@ -1582,10 +1591,19 @@ body {
 .selected-file-actions {
   display: flex;
   max-width: 100%;
+  align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 7px;
-  padding-left: 9px;
-  border-left: 1px solid #e2e8f0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+.selected-actions-count {
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .browser-actions button {
@@ -1931,6 +1949,11 @@ body {
   }
 
   .browser-actions {
+    flex-basis: auto;
+    width: 100%;
+  }
+
+  .browser-primary-actions {
     justify-content: flex-start;
   }
 }
@@ -2083,9 +2106,13 @@ body {
     width: 100%;
   }
 
+  .browser-primary-actions {
+    width: 100%;
+  }
+
   .selected-file-actions {
     width: 100%;
-    padding-left: 0;
+    padding-top: 10px;
     border-left: 0;
   }
 

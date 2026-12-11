@@ -1180,26 +1180,45 @@ export default function Browser() {
           </p>
         </div>
         <div className="browser-actions">
-          {canCreateFolders && (
-            <button className="btn-secondary" onClick={openNewFolderModal}>＋ New folder</button>
-          )}
-          {canWrite && (
-            <>
-              <button className="btn-primary" onClick={() => fileInput.current?.click()}>
-                <span aria-hidden="true">↑</span> Upload files
+          <div className="browser-primary-actions">
+            {canCreateFolders && (
+              <button className="btn-secondary" onClick={openNewFolderModal}>＋ New folder</button>
+            )}
+            {canWrite && (
+              <>
+                <button className="btn-primary" onClick={() => fileInput.current?.click()}>
+                  <span aria-hidden="true">↑</span> Upload files
+                </button>
+                <button className="btn-secondary" onClick={() => folderInput.current?.click()}>
+                  Upload folder
+                </button>
+              </>
+            )}
+            {data.canManage && data.current && (
+              <button className="btn-share" onClick={() => setSharingFolder(data.current)}>
+                Share folder
               </button>
-              <button className="btn-secondary" onClick={() => folderInput.current?.click()}>
-                Upload folder
-              </button>
-            </>
-          )}
-          {data.canManage && data.current && (
-            <button className="btn-share" onClick={() => setSharingFolder(data.current)}>
-              Share folder
-            </button>
-          )}
+            )}
+            {canWrite && (
+              <>
+                <input ref={fileInput} type="file" multiple hidden onChange={upload} />
+                <input
+                  ref={folderInput}
+                  type="file"
+                  webkitdirectory=""
+                  directory=""
+                  multiple
+                  hidden
+                  onChange={upload}
+                />
+              </>
+            )}
+          </div>
           {selectedItems.length > 0 && (
             <div className="selected-file-actions" aria-label="Selected item actions">
+              <span className="selected-actions-count">
+                {selectedItems.length} {selectedItems.length === 1 ? 'item' : 'items'} selected
+              </span>
               {selectedFileCount > 0 && (
                 <button
                   className="btn-secondary btn-small"
@@ -1269,20 +1288,6 @@ export default function Browser() {
                 </>
               )}
             </div>
-          )}
-          {canWrite && (
-            <>
-              <input ref={fileInput} type="file" multiple hidden onChange={upload} />
-              <input
-                ref={folderInput}
-                type="file"
-                webkitdirectory=""
-                directory=""
-                multiple
-                hidden
-                onChange={upload}
-              />
-            </>
           )}
         </div>
       </div>
