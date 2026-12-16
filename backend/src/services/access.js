@@ -2,7 +2,7 @@ const db = require('../db');
 const { isCrossTeamSharingEnabled } = require('./settings');
 
 const RANK = { none: 0, read: 1, read_write: 2 };
-const FULL_ACCESS_ROLES = ['admin', 'infra'];
+const FULL_ACCESS_ROLES = ['super_admin', 'infra'];
 const MANAGER_ROLES = ['reporting_manager', 'team_lead'];
 const GRANTABLE_ROLES = ['team_lead', 'senior', 'junior', 'intern'];
 
@@ -104,7 +104,7 @@ function canReadFolderEntry(user, folder) {
 
 // Who may manage permissions on this folder?
 function canManagePermissions(user, folder) {
-  if (user.role === 'admin') return true;
+  if (['admin', 'super_admin'].includes(user.role)) return true;
   if (user.role === 'reporting_manager' || user.role === 'team_lead') {
     return !!folder.team_id && folder.team_id === user.team_id;
   }
@@ -113,7 +113,7 @@ function canManagePermissions(user, folder) {
 
 // Is `actor` allowed to grant/restrict access to `target` user?
 function canGrantTo(actor, target, folder) {
-  if (actor.role === 'admin') {
+  if (['admin', 'super_admin'].includes(actor.role)) {
     return target.status === 'active' &&
       (target.team_id === folder.team_id || isCrossTeamSharingEnabled());
   }

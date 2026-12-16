@@ -701,7 +701,7 @@ router.post('/:id/move', (req, res) => {
   if (!A.canWrite(req.user, targetFolder)) return res.status(403).json({ error: 'Write access required on target folder' });
 
   // Disallow moving across teams for non-admin
-  if (req.user.role !== 'admin' && sourceFolder.team_id !== targetFolder.team_id) {
+  if (!['super_admin', 'infra'].includes(req.user.role) && sourceFolder.team_id !== targetFolder.team_id) {
     return res.status(403).json({ error: 'Cannot move files across different teams' });
   }
 

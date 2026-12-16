@@ -8,11 +8,20 @@ export default function Login() {
   const nav = useNavigate();
   const [form, setForm] = useState({ username: '', password: '' });
   const [error, setError] = useState('');
+  const [notice] = useState(() => {
+    const reason = new URLSearchParams(window.location.search).get('reason');
+    return reason && reason !== 'super-admin-session-replaced'
+      ? reason
+      : reason ? 'Your super admin session was ended because another super admin login was made from a different device.' : '';
+  });
 
   const submit = async (e) => {
     e.preventDefault();
     try {
-      await login(form.username.trim(), form.password);
+      const data = await login(form.username.trim(), form.password);
+      if (data.replacedSession) {
+        window.alert(`Previous super admin session logged out from ${data.replacedSession.device} (${data.replacedSession.ip}).`);
+      }
       nav('/');
     } catch (err) {
       setError(errMsg(err));
@@ -22,6 +31,7 @@ export default function Login() {
   return (
     <form className="card auth" onSubmit={submit}>
       <h2>Sign in</h2>
+      {notice && <p className="info">{notice}</p>}
       {error && <p className="error">{error}</p>}
       <input placeholder="Username or email" value={form.username}
         onChange={(e) => setForm({ ...form, username: e.target.value })} required />

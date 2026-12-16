@@ -8,12 +8,12 @@ router.use(auth);
 
 router.get('/', (req, res) => res.json(db.prepare('SELECT role, max_access FROM role_policies').all()));
 
-router.post('/', requireRole('admin'), (req, res) => {
+router.post('/', requireRole('admin', 'super_admin'), (req, res) => {
   const { role, max_access } = req.body || {};
   if (typeof role !== 'string' || !/^[a-z][a-z0-9_]{1,39}$/.test(role)) {
     return res.status(400).json({ error: 'Role names must use 2 to 40 lowercase letters, numbers, or underscores' });
   }
-  if (['admin', 'infra'].includes(role)) {
+  if (['admin', 'super_admin', 'infra'].includes(role)) {
     return res.status(400).json({ error: 'This role name is reserved' });
   }
   if (!['read', 'read_write'].includes(max_access)) {
@@ -28,7 +28,7 @@ router.post('/', requireRole('admin'), (req, res) => {
   res.status(201).json({ role, max_access });
 });
 
-router.put('/:role', requireRole('admin'), (req, res) => {
+router.put('/:role', requireRole('admin', 'super_admin'), (req, res) => {
   const { role } = req.params;
   const { max_access } = req.body || {};
   if (!db.prepare('SELECT 1 FROM role_policies WHERE role = ?').get(role)) {

@@ -7,14 +7,14 @@ const router = express.Router();
 router.use(auth);
 
 // Get activity logs
-router.get('/', requireRole('admin', 'reporting_manager'), (req, res) => {
+router.get('/', requireRole('admin', 'super_admin', 'reporting_manager'), (req, res) => {
   const { search, action, limit = 200 } = req.query;
   const maxLimit = Math.min(Math.max(Number(limit) || 200, 1), 1000);
 
   let query = '';
   let params = [];
 
-  if (req.user.role === 'admin') {
+  if (['admin', 'super_admin'].includes(req.user.role)) {
     query = `
       SELECT a.id, a.user_id, COALESCE(u.username, 'System / Deleted') AS username,
              u.role, t.name AS team_name, a.action, a.detail, a.created_at
@@ -54,14 +54,14 @@ router.get('/', requireRole('admin', 'reporting_manager'), (req, res) => {
 });
 
 // Admin can delete a specific activity log
-router.delete('/:id', requireRole('admin'), (req, res) => {
+router.delete('/:id', requireRole('admin', 'super_admin'), (req, res) => {
   const id = Number(req.params.id);
   db.prepare('DELETE FROM audit_logs WHERE id = ?').run(id);
   res.json({ ok: true });
 });
 
 // Admin can clear all activity logs
-router.post('/clear', requireRole('admin'), (req, res) => {
+router.post('/clear', requireRole('admin', 'super_admin'), (req, res) => {
   db.prepare('DELETE FROM audit_logs').run();
   audit(req.user.id, 'activity.clear', 'Admin cleared all activity logs');
   res.json({ ok: true });

@@ -5,10 +5,20 @@ const bcrypt = require('bcryptjs');
 const db = require('./db');
 const { absPath, slugify } = require('./utils/fsSafe');
 
-const { ADMIN_USERNAME = 'admin', ADMIN_EMAIL = 'admin@company.local', ADMIN_PASSWORD } = process.env;
+const {
+  ADMIN_USERNAME = 'admin',
+  ADMIN_EMAIL = 'admin@company.local',
+  ADMIN_PASSWORD,
+  SUPER_ADMIN_USERNAME = 'superadmin',
+  SUPER_ADMIN_EMAIL = 'superadmin@company.local',
+  SUPER_ADMIN_PASSWORD,
+} = process.env;
 
 if (!ADMIN_PASSWORD) {
   throw new Error('ADMIN_PASSWORD must be set before initializing the admin account.');
+}
+if (!SUPER_ADMIN_PASSWORD) {
+  throw new Error('SUPER_ADMIN_PASSWORD must be set before initializing the super admin account.');
 }
 
 const existingAdmin = db.prepare('SELECT id, username, email FROM users WHERE LOWER(username) = LOWER(?)').get(ADMIN_USERNAME);
@@ -17,9 +27,20 @@ if (!existingAdmin) {
     .run(ADMIN_USERNAME, ADMIN_EMAIL, bcrypt.hashSync(ADMIN_PASSWORD, 12), 'admin');
   console.log(`Admin created: ${ADMIN_USERNAME}`);
 } else {
-  db.prepare(`UPDATE users SET password_hash = ?, status = 'active', role = 'admin' WHERE id = ?`)
-    .run(bcrypt.hashSync(ADMIN_PASSWORD, 12), existingAdmin.id);
+  db.prepare(`UPDATE users SET password_hash = ?, email = ?, status = 'active', role = 'admin' WHERE id = ?`)
+    .run(bcrypt.hashSync(ADMIN_PASSWORD, 12), ADMIN_EMAIL, existingAdmin.id);
   console.log(`Admin password updated to match .env: ${existingAdmin.username}`);
+}
+
+const existingSuperAdmin = db.prepare('SELECT id, username FROM users WHERE LOWER(username) = LOWER(?)').get(SUPER_ADMIN_USERNAME);
+if (!existingSuperAdmin) {
+  db.prepare(`INSERT INTO users (username, email, password_hash, role, status) VALUES (?,?,?,?, 'active')`)
+    .run(SUPER_ADMIN_USERNAME, SUPER_ADMIN_EMAIL, bcrypt.hashSync(SUPER_ADMIN_PASSWORD, 12), 'super_admin');
+  console.log(`Super admin created: ${SUPER_ADMIN_USERNAME}`);
+} else {
+  db.prepare(`UPDATE users SET password_hash = ?, email = ?, status = 'active', role = 'super_admin' WHERE id = ?`)
+    .run(bcrypt.hashSync(SUPER_ADMIN_PASSWORD, 12), SUPER_ADMIN_EMAIL, existingSuperAdmin.id);
+  console.log(`Super admin password updated to match .env: ${existingSuperAdmin.username}`);
 }
 
 // Preserve the existing Engineering group's data while updating its displayed name.

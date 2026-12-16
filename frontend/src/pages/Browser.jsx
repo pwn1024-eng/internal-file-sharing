@@ -760,15 +760,15 @@ export default function Browser() {
     : null;
   const canRenameSelected = singleSelectedItem?.type === 'file'
     ? singleSelectedItem.canWrite
-    : singleSelectedItem?.type === 'folder' && user?.role === 'admin' && !!singleSelectedItem.sourceFolderId;
+    : singleSelectedItem?.type === 'folder' && user?.role === 'super_admin' && !!singleSelectedItem.sourceFolderId;
   const canExtractSelected = selectedFile &&
     selectedFile.original_name.toLowerCase().endsWith('.zip') &&
     selectedFile.access === 'read_write' &&
     canWrite;
   const selectedKeys = new Set(selectedItems.map((item) => item.key));
   const selectedVisibleCount = selectableItems.filter((item) => selectedKeys.has(item.key)).length;
-  const canManageSelectedPermissions = ['admin', 'reporting_manager', 'team_lead'].includes(user?.role) &&
-    selectedItems.every((item) => user.role === 'admin' || item.team_id === user.team_id);
+  const canManageSelectedPermissions = ['super_admin', 'reporting_manager', 'team_lead'].includes(user?.role) &&
+    selectedItems.every((item) => user.role === 'super_admin' || item.team_id === user.team_id);
 
   useEffect(() => {
     setSelectedItems([]);

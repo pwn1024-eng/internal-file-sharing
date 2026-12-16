@@ -13,7 +13,9 @@ api.interceptors.response.use(
   (e) => {
     if (e.response?.status === 401 && location.pathname !== '/login') {
       localStorage.removeItem('token');
-      location.href = '/login';
+      location.href = e.response?.data?.code === 'SUPER_ADMIN_SESSION_REPLACED'
+        ? `/login?reason=${encodeURIComponent(e.response.data.error || 'super-admin-session-replaced')}`
+        : '/login';
     }
     return Promise.reject(e);
   }

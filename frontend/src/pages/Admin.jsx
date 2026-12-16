@@ -3,7 +3,7 @@ import api, { errMsg } from '../api';
 import { useAuth } from '../AuthContext';
 import { useToast } from '../ToastContext';
 
-const ALL_ROLES = ['admin', 'infra', 'reporting_manager', 'team_lead', 'senior', 'junior', 'intern'];
+const ALL_ROLES = ['admin', 'super_admin', 'infra', 'reporting_manager', 'team_lead', 'senior', 'junior', 'intern'];
 const MANAGER_ROLES = ['team_lead', 'senior', 'junior', 'intern'];
 const formatBytes = (bytes) => {
   if (!bytes) return '0 B';
@@ -15,7 +15,7 @@ const formatBytes = (bytes) => {
 export default function Admin() {
   const { user } = useAuth();
   const toast = useToast();
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = ['admin', 'super_admin'].includes(user?.role);
   const isManager = user?.role === 'reporting_manager';
 
   const [activeTab, setActiveTab] = useState('users');

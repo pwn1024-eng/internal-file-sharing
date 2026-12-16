@@ -12,7 +12,7 @@ function Protected({ children, roles }) {
   const { user, loading } = useAuth();
   if (loading) return <p className="center">Loading…</p>;
   if (!user) return <Navigate to="/login" replace />;
-  if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />;
+  if (roles && !roles.includes(user.role)) return <Navigate to={user.role === 'admin' ? '/admin' : '/'} replace />;
   return children;
 }
 
@@ -20,7 +20,8 @@ function Layout({ children }) {
   const { user, logout } = useAuth();
   const { error: showError, info: showInfo, success: showSuccess } = useToast();
   const location = useLocation();
-  const canAccessAdmin = user.role === 'admin' || user.role === 'reporting_manager';
+  const canAccessAdmin = ['admin', 'super_admin', 'reporting_manager'].includes(user.role);
+  const canAccessFiles = user.role !== 'admin';
   const [teamName, setTeamName] = useState('');
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') === 'dark' ? 'dark' : 'light');
   const [notificationPermission, setNotificationPermission] = useState(() => (
@@ -176,13 +177,13 @@ function Layout({ children }) {
         </Link>
         <span className="workspace-label">WORKSPACE</span>
         <nav className="sidebar-nav" aria-label="Main navigation">
-          <Link to="/" className={!isAdminPage ? 'active' : ''} aria-current={!isAdminPage ? 'page' : undefined}>
+          {canAccessFiles && <Link to="/" className={!isAdminPage ? 'active' : ''} aria-current={!isAdminPage ? 'page' : undefined}>
             <span aria-hidden="true">▤</span> Files
-          </Link>
+          </Link>}
           {canAccessAdmin && (
             <Link to="/admin" className={isAdminPage ? 'active' : ''} aria-current={isAdminPage ? 'page' : undefined}>
               <span aria-hidden="true">⚙</span>
-              {user.role === 'admin' ? 'Administration' : 'Group management'}
+              {['admin', 'super_admin'].includes(user.role) ? 'Administration' : 'Group management'}
             </Link>
           )}
         </nav>
@@ -208,7 +209,7 @@ function Layout({ children }) {
           <div className="topbar-context">
             <span>Internal network</span>
             <span className="breadcrumb-divider">/</span>
-            <strong>{isAdminPage ? (user.role === 'admin' ? 'Administration' : 'Group management') : 'File browser'}</strong>
+            <strong>{isAdminPage ? (['admin', 'super_admin'].includes(user.role) ? 'Administration' : 'Group management') : 'File browser'}</strong>
           </div>
           <div className="topbar-user">
             <span className="connection-indicator" aria-hidden="true" />
@@ -296,7 +297,7 @@ export default function App() {
       <Route
         path="/"
         element={
-          <Protected>
+          <Protected roles={['super_admin', 'infra', 'reporting_manager', 'team_lead', 'senior', 'junior', 'intern']}>
             <Layout>
               <Browser />
             </Layout>
@@ -306,7 +307,7 @@ export default function App() {
       <Route
         path="/admin"
         element={
-          <Protected roles={['admin', 'reporting_manager']}>
+          <Protected roles={['admin', 'super_admin', 'reporting_manager']}>
             <Layout>
               <Admin />
             </Layout>

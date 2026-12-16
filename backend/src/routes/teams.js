@@ -9,7 +9,7 @@ const router = express.Router();
 router.use(auth);
 
 router.get('/', (req, res) => {
-  if (req.user.role === 'admin' || req.user.role === 'infra') {
+  if (['admin', 'super_admin', 'infra'].includes(req.user.role)) {
     res.json(db.prepare(`SELECT t.id, t.name, t.slug,
                                 COALESCE((SELECT SUM(f.size) FROM files f
                                           JOIN folders folder ON folder.id = f.folder_id
@@ -26,7 +26,7 @@ router.get('/', (req, res) => {
   }
 });
 
-router.post('/', requireRole('admin'), (req, res) => {
+router.post('/', requireRole('admin', 'super_admin'), (req, res) => {
   const name = (req.body?.name || '').trim();
   if (!name) return res.status(400).json({ error: 'Team name is required' });
 
@@ -48,7 +48,7 @@ router.post('/', requireRole('admin'), (req, res) => {
   res.status(201).json({ id, name, slug });
 });
 
-router.patch('/:id', requireRole('admin'), (req, res) => {
+router.patch('/:id', requireRole('admin', 'super_admin'), (req, res) => {
   const team = db.prepare('SELECT * FROM teams WHERE id = ?').get(Number(req.params.id));
   if (!team) return res.status(404).json({ error: 'Team not found' });
 
@@ -74,7 +74,7 @@ router.patch('/:id', requireRole('admin'), (req, res) => {
   res.json({ ok: true, id: team.id, name, slug: team.slug });
 });
 
-router.delete('/:id', requireRole('admin'), (req, res) => {
+router.delete('/:id', requireRole('admin', 'super_admin'), (req, res) => {
   const team = db.prepare('SELECT * FROM teams WHERE id = ?').get(Number(req.params.id));
   if (!team) return res.status(404).json({ error: 'Team not found' });
 

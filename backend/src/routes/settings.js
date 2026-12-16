@@ -5,7 +5,7 @@ const { getSettings } = require('../services/settings');
 const { audit } = require('../services/audit');
 
 const router = express.Router();
-router.use(auth, requireRole('admin'));
+router.use(auth, requireRole('admin', 'super_admin'));
 
 router.get('/', (req, res) => res.json(getSettings()));
 

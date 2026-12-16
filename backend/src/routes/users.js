@@ -14,8 +14,8 @@ router.get('/me/storage', (req, res) => {
   res.json({ usedBytes: size, limitBytes: getUserStorageLimitBytes(req.user.id) });
 });
 
-router.get('/shareable', requireRole('admin', 'reporting_manager', 'team_lead'), (req, res) => {
-  if (req.user.role === 'admin') {
+router.get('/shareable', requireRole('admin', 'super_admin', 'reporting_manager', 'team_lead'), (req, res) => {
+  if (['admin', 'super_admin'].includes(req.user.role)) {
     return res.json(
       db.prepare(`SELECT u.id, u.username, u.role, u.team_id, t.name AS team_name
                   FROM users u LEFT JOIN teams t ON t.id = u.team_id
@@ -41,8 +41,8 @@ router.get('/shareable', requireRole('admin', 'reporting_manager', 'team_lead'),
 });
 
 // Admin or Reporting Manager: list users
-router.get('/', requireRole('admin', 'reporting_manager'), (req, res) => {
-  if (req.user.role === 'admin') {
+router.get('/', requireRole('admin', 'super_admin', 'reporting_manager'), (req, res) => {
+  if (['admin', 'super_admin'].includes(req.user.role)) {
     res.json(
       db
         .prepare(`
@@ -70,7 +70,7 @@ router.get('/', requireRole('admin', 'reporting_manager'), (req, res) => {
 });
 
 // Admin, Reporting Manager, Team Lead: shareable members of a team
-router.get('/team/:teamId', requireRole('admin', 'reporting_manager', 'team_lead'), (req, res) => {
+router.get('/team/:teamId', requireRole('admin', 'super_admin', 'reporting_manager', 'team_lead'), (req, res) => {
   const teamId = Number(req.params.teamId);
   if (['reporting_manager', 'team_lead'].includes(req.user.role) && req.user.team_id !== teamId) {
     return res.status(403).json({ error: 'Not your team' });
@@ -93,7 +93,7 @@ router.get('/team/:teamId', requireRole('admin', 'reporting_manager', 'team_lead
   );
 });
 
-router.patch('/:id/password', requireRole('admin'), (req, res) => {
+router.patch('/:id/password', requireRole('admin', 'super_admin'), (req, res) => {
   const id = Number(req.params.id);
   const password = req.body?.password;
   if (typeof password !== 'string' || password.length < 8) {
@@ -110,7 +110,7 @@ router.patch('/:id/password', requireRole('admin'), (req, res) => {
 });
 
 // Admin or Reporting Manager: approve, change role/team, disable
-router.patch('/:id', requireRole('admin', 'reporting_manager'), (req, res) => {
+router.patch('/:id', requireRole('admin', 'super_admin', 'reporting_manager'), (req, res) => {
   const id = Number(req.params.id);
   const { role, team_id, status, storage_limit_bytes } = req.body || {};
   const managerAssignableRoles = ['team_lead', 'senior', 'junior', 'intern'];
@@ -123,12 +123,15 @@ router.patch('/:id', requireRole('admin', 'reporting_manager'), (req, res) => {
     return res.status(400).json({ error: 'You cannot change your own role or status' });
   }
 
-  if (role && !['admin', 'infra'].includes(role) &&
+  if (role && !['admin', 'super_admin', 'infra'].includes(role) &&
       !db.prepare('SELECT 1 FROM role_policies WHERE role = ?').get(role)) {
     return res.status(400).json({ error: 'Invalid role' });
   }
+  if (role === 'super_admin' && req.user.role !== 'super_admin') {
+    return res.status(403).json({ error: 'Only a super admin can assign the super admin role' });
+  }
   if (status && !statuses.includes(status)) return res.status(400).json({ error: 'Invalid status' });
-  if (req.user.role !== 'admin' && storage_limit_bytes !== undefined) {
+  if (!['admin', 'super_admin'].includes(req.user.role) && storage_limit_bytes !== undefined) {
     return res.status(403).json({ error: 'Only admins can set storage limits' });
   }
   if (storage_limit_bytes !== undefined && storage_limit_bytes !== null &&

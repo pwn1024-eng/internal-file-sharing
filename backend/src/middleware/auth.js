@@ -16,6 +16,16 @@ function auth(req, res, next) {
     if (!user || user.status !== 'active') {
       return res.status(401).json({ error: 'Account inactive or not found' });
     }
+    if (user.role === 'super_admin') {
+      const session = db.prepare('SELECT * FROM auth_sessions WHERE id = ? AND user_id = ?').get(payload.sid, user.id);
+      if (!session || session.revoked_at) {
+        const detail = session?.revoked_at
+          ? `This super admin session was replaced by a login from ${session.revoked_by_device || 'another device'} (${session.revoked_by_ip || 'unknown IP'}).`
+          : 'This super admin session is no longer valid.';
+        return res.status(401).json({ error: detail, code: 'SUPER_ADMIN_SESSION_REPLACED' });
+      }
+      db.prepare('UPDATE auth_sessions SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?').run(session.id);
+    }
     req.user = user;
     next();
   } catch {
