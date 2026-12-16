@@ -21,7 +21,7 @@ function Layout({ children }) {
   const { error: showError, info: showInfo, success: showSuccess } = useToast();
   const location = useLocation();
   const canAccessAdmin = ['admin', 'super_admin', 'reporting_manager'].includes(user.role);
-  const canAccessFiles = user.role !== 'admin';
+  const canAccessFiles = true;
   const [teamName, setTeamName] = useState('');
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') === 'dark' ? 'dark' : 'light');
   const [notificationPermission, setNotificationPermission] = useState(() => (
@@ -297,7 +297,7 @@ export default function App() {
       <Route
         path="/"
         element={
-          <Protected roles={['super_admin', 'infra', 'reporting_manager', 'team_lead', 'senior', 'junior', 'intern']}>
+          <Protected roles={['admin', 'super_admin', 'infra', 'reporting_manager', 'team_lead', 'senior', 'junior', 'intern']}>
             <Layout>
               <Browser />
             </Layout>

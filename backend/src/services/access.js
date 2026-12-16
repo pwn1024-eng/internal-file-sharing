@@ -2,7 +2,9 @@ const db = require('../db');
 const { isCrossTeamSharingEnabled } = require('./settings');
 
 const RANK = { none: 0, read: 1, read_write: 2 };
-const FULL_ACCESS_ROLES = ['super_admin', 'infra'];
+// Administrators can browse and manage files across all teams. Keep this
+// centralized so folder and file checks apply the same access rule.
+const FULL_ACCESS_ROLES = ['admin', 'super_admin', 'infra'];
 const MANAGER_ROLES = ['reporting_manager', 'team_lead'];
 const GRANTABLE_ROLES = ['team_lead', 'senior', 'junior', 'intern'];
 

@@ -41,21 +41,21 @@ router.get('/', (req, res) => {
 
   if (!parentId) {
     let rows;
-    if (['super_admin', 'infra'].includes(user.role)) {
+    if (['admin', 'super_admin', 'infra'].includes(user.role)) {
       rows = db.prepare('SELECT * FROM folders WHERE parent_id IS NULL ORDER BY name').all();
     } else if (['reporting_manager', 'team_lead'].includes(user.role)) {
       rows = db.prepare('SELECT * FROM folders WHERE parent_id IS NULL AND team_id = ? ORDER BY name').all(user.team_id);
     } else {
       rows = [];
     }
-    if (!['super_admin', 'infra'].includes(user.role)) {
+    if (!['admin', 'super_admin', 'infra'].includes(user.role)) {
       const sharedFolders = db.prepare(`SELECT f.* FROM folders f
                                         JOIN folder_permissions p ON p.folder_id = f.id
                                         WHERE p.user_id = ?`).all(user.id);
       rows = [...new Map([...rows, ...sharedFolders].map((f) => [f.id, f])).values()];
     }
     rows = rows.filter((f) => A.canReadFolderEntry(user, f));
-    const sharedFiles = ['super_admin', 'infra'].includes(user.role) ? [] :
+    const sharedFiles = ['admin', 'super_admin', 'infra'].includes(user.role) ? [] :
       db.prepare(`SELECT f.id, f.folder_id, f.original_name, f.size, f.mime, f.created_at, f.last_used_at,
                          u.username AS uploaded_by, folder.name AS folder_name, folder.team_id
                   FROM files f
@@ -205,7 +205,7 @@ router.post('/:id/move', (req, res) => {
   if (!A.canWrite(req.user, targetFolder)) return res.status(403).json({ error: 'Write access required on target folder' });
 
   // Disallow moving across teams for non-admin
-  if (!['super_admin', 'infra'].includes(req.user.role) && folder.team_id !== targetFolder.team_id) {
+  if (!['admin', 'super_admin', 'infra'].includes(req.user.role) && folder.team_id !== targetFolder.team_id) {
     return res.status(403).json({ error: 'Cannot move folders across different teams' });
   }
 
