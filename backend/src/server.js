@@ -34,6 +34,7 @@ app.use('/api/policies', require('./routes/policies'));
 app.use('/api/settings', require('./routes/settings'));
 app.use('/api/activity', require('./routes/activity'));
 app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/chat', require('./routes/chat'));
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 

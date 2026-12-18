@@ -116,12 +116,23 @@ CREATE TABLE IF NOT EXISTS share_notifications (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  read_at TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_folders_parent ON folders(parent_id);
 CREATE INDEX IF NOT EXISTS idx_files_folder ON files(folder_id);
 CREATE INDEX IF NOT EXISTS idx_perm_user ON folder_permissions(user_id);
 CREATE INDEX IF NOT EXISTS idx_file_perm_user ON file_permissions(user_id);
 CREATE INDEX IF NOT EXISTS idx_file_perm_file ON file_permissions(file_id);
 CREATE INDEX IF NOT EXISTS idx_share_notifications_user ON share_notifications(user_id, id);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_pair ON chat_messages(sender_id, recipient_id, id);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_recipient ON chat_messages(recipient_id, read_at, id);
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id, revoked_at);
 `);
 

@@ -7,6 +7,7 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import Browser from './pages/Browser';
 import Admin from './pages/Admin';
+import ChatWidget from './components/ChatWidget';
 
 function Protected({ children, roles }) {
   const { user, loading } = useAuth();
@@ -247,6 +248,7 @@ function Layout({ children }) {
         </header>
         <main className="container">{children}</main>
       </div>
+      <ChatWidget />
       {showNotificationPrompt && (
         <div className="modal-backdrop">
           <section
