@@ -24,7 +24,7 @@ function Layout({ children }) {
   const canAccessAdmin = ['admin', 'super_admin', 'reporting_manager'].includes(user.role);
   const canAccessFiles = true;
   const [teamName, setTeamName] = useState('');
-  const [theme, setTheme] = useState(() => localStorage.getItem('theme') === 'dark' ? 'dark' : 'light');
+  const [theme, setTheme] = useState(() => ['light', 'dark', 'ocean'].includes(localStorage.getItem('theme')) ? localStorage.getItem('theme') : 'light');
   const [notificationPermission, setNotificationPermission] = useState(() => (
     typeof window !== 'undefined' && window.isSecureContext && 'Notification' in window
       ? window.Notification.permission
@@ -306,11 +306,11 @@ function Layout({ children }) {
             <button
               type="button"
               className="theme-toggle"
-              onClick={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
-              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
-              title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+              onClick={() => setTheme((current) => current === 'light' ? 'dark' : current === 'dark' ? 'ocean' : 'light')}
+              aria-label={`Switch to ${theme === 'light' ? 'dark' : theme === 'dark' ? 'ocean' : 'light'} theme`}
+              title={`Switch to ${theme === 'light' ? 'dark' : theme === 'dark' ? 'ocean' : 'light'} theme`}
             >
-              {theme === 'light' ? '☾' : '☀'}
+              {theme === 'light' ? '☾' : theme === 'dark' ? '☀' : '◉'}
             </button>
             <span>{user.username}</span>
             <span className="role-tag">{user.role.replace(/_/g, ' ')}</span>

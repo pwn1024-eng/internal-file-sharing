@@ -1,9 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import api, { errMsg } from '../api';
 
+const formatTime = (value) => value
+  ? new Date(`${value.replace(' ', 'T')}Z`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  : '';
+
+function UserRow({ user, unread, onClick }) {
+  return (
+    <button className={`chat-user ${unread ? 'has-unread' : ''}`} onClick={onClick}>
+      <span className="chat-avatar">{user.username.slice(0, 1).toUpperCase()}</span>
+      <span className="chat-user-copy"><strong>{user.username}</strong><small>{unread ? 'New message' : (user.team_name || user.role.replace(/_/g, ' '))}</small></span>
+      {unread ? <span className="chat-unread-dot" aria-label="Unread message" /> : <span className="chat-chevron">›</span>}
+    </button>
+  );
+}
+
 export default function ChatWidget() {
   const [open, setOpen] = useState(false);
   const [users, setUsers] = useState([]);
+  const [conversations, setConversations] = useState([]);
   const [selected, setSelected] = useState(null);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -12,8 +27,24 @@ export default function ChatWidget() {
   const [error, setError] = useState('');
   const endRef = useRef(null);
 
+  const loadPeople = async () => {
+    try {
+      const [{ data: people }, { data: recent }] = await Promise.all([
+        api.get('/chat/users'),
+        api.get('/chat/conversations'),
+      ]);
+      setUsers(people);
+      setConversations(recent);
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  };
+
   useEffect(() => {
-    api.get('/chat/users').then(({ data }) => setUsers(data)).catch(() => {});
+    if (!open) return undefined;
+    loadPeople();
+    const timer = window.setInterval(loadPeople, 10000);
+    return () => window.clearInterval(timer);
   }, [open]);
 
   const loadMessages = async (quiet = false) => {
@@ -21,6 +52,7 @@ export default function ChatWidget() {
     try {
       const { data } = await api.get(`/chat/${selected.id}/messages`);
       setMessages(data.messages);
+      loadPeople();
       if (!quiet) setError('');
     } catch (e) {
       if (!quiet) setError(errMsg(e));
@@ -41,6 +73,13 @@ export default function ChatWidget() {
   const filteredUsers = useMemo(() => users.filter((item) =>
     item.username.toLowerCase().includes(search.toLowerCase())
   ), [users, search]);
+  const unreadChats = conversations.filter((item) => item.unread_count > 0);
+  const recentChats = conversations.filter((item) => item.unread_count === 0);
+
+  const chooseUser = (user) => {
+    setSelected(user);
+    setError('');
+  };
 
   const send = async (event) => {
     event.preventDefault();
@@ -51,6 +90,7 @@ export default function ChatWidget() {
       setMessages((current) => [...current, data]);
       setDraft('');
       setError('');
+      loadPeople();
     } catch (e) {
       setError(errMsg(e));
     } finally {
@@ -73,8 +113,21 @@ export default function ChatWidget() {
             <div className="chat-user-picker">
               <p className="chat-intro">Pick a user to start a private conversation.</p>
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search people…" aria-label="Search people" />
+              {unreadChats.length > 0 && (
+                <section className="chat-section">
+                  <div className="chat-section-heading"><strong>Unread</strong><span>{unreadChats.length}</span></div>
+                  {unreadChats.map((item) => <UserRow key={`unread-${item.id}`} user={item} unread onClick={() => chooseUser(item)} />)}
+                </section>
+              )}
+              {recentChats.length > 0 && (
+                <section className="chat-section">
+                  <div className="chat-section-heading"><strong>Recent chats</strong><span>{recentChats.length}</span></div>
+                  {recentChats.map((item) => <UserRow key={`recent-${item.id}`} user={item} onClick={() => chooseUser(item)} />)}
+                </section>
+              )}
+              <div className="chat-section-heading chat-people-heading"><strong>People</strong><span>Start new</span></div>
               <div className="chat-user-list">
-                {filteredUsers.map((item) => (
+                {filteredUsers.filter((item) => !conversations.some((chat) => chat.id === item.id)).map((item) => (
                   <button className="chat-user" key={item.id} onClick={() => setSelected(item)}>
                     <span className="chat-avatar">{item.username.slice(0, 1).toUpperCase()}</span>
                     <span><strong>{item.username}</strong><small>{item.team_name || item.role.replace(/_/g, ' ')}</small></span>
@@ -86,11 +139,12 @@ export default function ChatWidget() {
             </div>
           ) : (
             <>
+              <div className="chat-open-status"><span className="chat-online-dot" /> Open conversation with {selected.username}</div>
               <div className="chat-messages">
                 {messages.map((message) => (
                   <div className={`chat-message ${message.sender_id === selected.id ? 'is-incoming' : 'is-outgoing'}`} key={message.id}>
                     <span>{message.body}</span>
-                    <time>{new Date(`${message.created_at.replace(' ', 'T')}Z`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
+                    <time>{formatTime(message.created_at)}</time>
                   </div>
                 ))}
                 {!messages.length && <p className="chat-empty">Start the conversation.</p>}
