@@ -14,6 +14,23 @@ router.get('/users', (req, res) => {
   `).all(req.user.id));
 });
 
+router.get('/notifications/cursor', (req, res) => {
+  const row = db.prepare('SELECT COALESCE(MAX(id), 0) AS cursor FROM chat_messages WHERE recipient_id = ?')
+    .get(req.user.id);
+  res.json({ cursor: row.cursor });
+});
+
+router.get('/notifications', (req, res) => {
+  const after = Number(req.query.after || 0);
+  if (!Number.isSafeInteger(after) || after < 0) return res.status(400).json({ error: 'Invalid notification cursor' });
+  res.json(db.prepare(`
+    SELECT m.id, m.body, m.created_at, u.username AS sender
+    FROM chat_messages m JOIN users u ON u.id = m.sender_id
+    WHERE m.recipient_id = ? AND m.id > ?
+    ORDER BY m.id ASC LIMIT 50
+  `).all(req.user.id, after));
+});
+
 router.get('/conversations', (req, res) => {
   res.json(db.prepare(`
     SELECT u.id, u.username, u.role, t.name AS team_name,

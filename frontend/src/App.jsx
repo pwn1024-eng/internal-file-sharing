@@ -44,6 +44,7 @@ function Layout({ children }) {
   });
   const isAdminPage = location.pathname === '/admin';
   const notificationCursor = useRef(null);
+  const chatNotificationCursor = useRef(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -127,6 +128,75 @@ function Layout({ children }) {
     };
 
     initializeNotifications();
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [notificationPermission, showError, showInfo, user.id]);
+
+  useEffect(() => {
+    let active = true;
+    let timer;
+    let pollErrorShown = false;
+
+    const pollForMessages = async () => {
+      if (!active) return;
+      try {
+        const { data: messages } = await api.get('/chat/notifications', {
+          params: { after: chatNotificationCursor.current },
+        });
+        if (!active) return;
+        pollErrorShown = false;
+        for (const message of messages) {
+          chatNotificationCursor.current = message.id;
+          sessionStorage.setItem(`chatNotificationCursor-${user.id}`, message.id);
+          const body = message.body.length > 120 ? `${message.body.slice(0, 117)}…` : message.body;
+          const title = `New message from ${message.sender}`;
+          if (notificationPermission === 'granted') {
+            try {
+              const browserNotification = new window.Notification(title, { body });
+              browserNotification.onclick = () => {
+                window.focus();
+                browserNotification.close();
+              };
+            } catch (error) {
+              showError(error.message || 'Unable to display a browser notification');
+              showInfo(`${title}: ${body}`);
+            }
+          } else {
+            showInfo(`${title}: ${body}`);
+          }
+        }
+      } catch (error) {
+        if (active && !pollErrorShown) {
+          pollErrorShown = true;
+          showError(errMsg(error));
+        }
+      }
+    };
+
+    const initializeChatNotifications = async () => {
+      try {
+        if (chatNotificationCursor.current === null) {
+          const savedCursorValue = sessionStorage.getItem(`chatNotificationCursor-${user.id}`);
+          const savedCursor = Number(savedCursorValue);
+          if (savedCursorValue !== null && Number.isSafeInteger(savedCursor) && savedCursor >= 0) {
+            chatNotificationCursor.current = savedCursor;
+          } else {
+            const { data } = await api.get('/chat/notifications/cursor');
+            if (!active) return;
+            chatNotificationCursor.current = data.cursor;
+            sessionStorage.setItem(`chatNotificationCursor-${user.id}`, data.cursor);
+          }
+        }
+        await pollForMessages();
+        if (active) timer = window.setInterval(pollForMessages, 10000);
+      } catch (error) {
+        if (active) showError(errMsg(error));
+      }
+    };
+
+    initializeChatNotifications();
     return () => {
       active = false;
       window.clearInterval(timer);
@@ -264,8 +334,8 @@ function Layout({ children }) {
               <p className="subtitle">{notificationUnavailableMessage}</p>
             ) : (
               <p className="subtitle">
-                Allow browser notifications so you can be alerted when someone shares a file
-                or folder with you.
+                Allow browser notifications so you can be alerted when someone shares a file,
+                folder, or sends you a chat message.
               </p>
             )}
             <div className="modal-actions">
