@@ -19,7 +19,7 @@ function Protected({ children, roles }) {
 
 function Layout({ children }) {
   const { user, logout } = useAuth();
-  const { error: showError, info: showInfo, success: showSuccess } = useToast();
+  const { error: showError, info: showInfo, success: showSuccess, chat: showChat } = useToast();
   const location = useLocation();
   const canAccessAdmin = ['admin', 'super_admin', 'reporting_manager'].includes(user.role);
   const canAccessFiles = true;
@@ -161,10 +161,10 @@ function Layout({ children }) {
               };
             } catch (error) {
               showError(error.message || 'Unable to display a browser notification');
-              showInfo(`${title}: ${body}`);
+              showChat(`${title}: ${body}`);
             }
           } else {
-            showInfo(`${title}: ${body}`);
+            showChat(`${title}: ${body}`);
           }
         }
       } catch (error) {
@@ -201,7 +201,7 @@ function Layout({ children }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [notificationPermission, showError, showInfo, user.id]);
+  }, [notificationPermission, showChat, showError, showInfo, user.id]);
 
   const enableBrowserNotifications = async () => {
     if (!window.isSecureContext || !('Notification' in window)) {

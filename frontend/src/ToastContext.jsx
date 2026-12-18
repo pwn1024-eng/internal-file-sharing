@@ -31,9 +31,10 @@ export function ToastProvider({ children }) {
   const success = useCallback((msg) => showToast(msg, 'success'), [showToast]);
   const error = useCallback((msg) => showToast(msg, 'error'), [showToast]);
   const info = useCallback((msg) => showToast(msg, 'info'), [showToast]);
+  const chat = useCallback((msg) => showToast(msg, 'chat', 8000), [showToast]);
 
   return (
-    <ToastContext.Provider value={{ showToast, success, error, info, removeToast }}>
+    <ToastContext.Provider value={{ showToast, success, error, info, chat, removeToast }}>
       {children}
       <div className="toast-container" aria-live="polite">
         {toasts.map((t) => (
