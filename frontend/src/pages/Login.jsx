@@ -28,7 +28,9 @@ export default function Login() {
       if (data.replacedSession) {
         window.alert(`Previous super admin session logged out from ${data.replacedSession.device} (${data.replacedSession.ip}).`);
       }
-      nav('/');
+      // Replace the login entry so browser back gestures return to the prior
+      // application page instead of reopening the login screen.
+      nav('/', { replace: true });
     } catch (err) {
       setError(errMsg(err));
       setPasswordInvalid(true);

@@ -17,6 +17,13 @@ function Protected({ children, roles }) {
   return children;
 }
 
+function PublicOnly({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <p className="center">Loading…</p>;
+  if (user) return <Navigate to="/" replace />;
+  return children;
+}
+
 function Layout({ children }) {
   const { user, logout } = useAuth();
   const { error: showError, info: showInfo, success: showSuccess, chat: showChat } = useToast();
@@ -364,8 +371,8 @@ function Layout({ children }) {
 export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/signup" element={<Signup />} />
+      <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+      <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
       <Route
         path="/"
         element={

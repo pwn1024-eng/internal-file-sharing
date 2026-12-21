@@ -1605,6 +1605,8 @@ body {
 
 .selected-file-actions {
   display: flex;
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
   align-items: center;
   justify-content: flex-end;
@@ -1612,6 +1614,18 @@ body {
   gap: 7px;
   padding-top: 10px;
   border-top: 1px solid var(--border-color);
+}
+
+.selected-file-actions .btn-small {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.file-row-actions {
+  min-width: 126px;
+  padding-right: 18px !important;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .selected-actions-count {
