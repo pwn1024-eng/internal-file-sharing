@@ -1621,6 +1621,38 @@ body {
   white-space: nowrap;
 }
 
+.file-context-menu {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  min-width: 190px;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.2);
+}
+
+.file-context-menu button {
+  width: 100%;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.file-context-menu button:hover,
+.file-context-menu button:focus-visible {
+  background: var(--surface-muted);
+}
+
+.file-context-menu .context-danger {
+  color: #dc2626;
+}
+
 .file-row-actions {
   min-width: 126px;
   padding-right: 18px !important;

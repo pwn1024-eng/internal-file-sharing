@@ -673,6 +673,7 @@ export default function Browser() {
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [detailsItem, setDetailsItem] = useState(null);
+  const [contextMenu, setContextMenu] = useState(null);
   const [selectedItems, setSelectedItems] = useState([]);
   const [deleting, setDeleting] = useState(false);
   const [bulkDownloading, setBulkDownloading] = useState(false);
@@ -783,7 +784,24 @@ export default function Browser() {
 
   useEffect(() => {
     setSelectedItems([]);
+    setContextMenu(null);
   }, [parent, normalizedSearch]);
+
+  useEffect(() => {
+    if (!contextMenu) return undefined;
+    const closeContextMenu = () => setContextMenu(null);
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') closeContextMenu();
+    };
+    document.addEventListener('click', closeContextMenu);
+    document.addEventListener('scroll', closeContextMenu, true);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('click', closeContextMenu);
+      document.removeEventListener('scroll', closeContextMenu, true);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [contextMenu]);
 
   useEffect(() => {
     if (selectAllRef.current) {
@@ -1130,6 +1148,57 @@ export default function Browser() {
     }
   };
 
+  const openContextMenu = (event, item) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const menuWidth = 220;
+    const menuHeight = 340;
+    setContextMenu({
+      item,
+      x: Math.min(event.clientX, window.innerWidth - menuWidth - 8),
+      y: Math.min(event.clientY, window.innerHeight - menuHeight - 8),
+    });
+  };
+
+  const runContextAction = (action) => {
+    const item = contextMenu?.item;
+    if (!item) return;
+    setContextMenu(null);
+
+    if (action === 'open' && item.type === 'folder') {
+      setParent(item.id);
+    } else if (action === 'download' && item.type === 'file') {
+      download(item);
+    } else if (action === 'details') {
+      setDetailsItem(item);
+    } else if (action === 'rename') {
+      openRename(item);
+    } else if (action === 'extract') {
+      extractArchive(item);
+    } else if (action === 'permissions') {
+      setSelectedItems([item]);
+      if (item.type === 'folder') setSharingFolder(item);
+      else setPermFile(item);
+    } else if (action === 'move') {
+      setMoveItems([item]);
+    } else if (action === 'delete') {
+      setDeleteConfirm({ items: [item] });
+    }
+  };
+
+  const contextItem = contextMenu?.item;
+  const contextCanRename = contextItem?.type === 'file'
+    ? contextItem.canWrite
+    : contextItem?.type === 'folder' && user?.role === 'super_admin' && !!contextItem.sourceFolderId;
+  const contextCanExtract = contextItem?.type === 'file'
+    && contextItem.original_name?.toLowerCase().endsWith('.zip')
+    && contextItem.access === 'read_write'
+    && canWrite;
+  const contextCanManagePermissions = contextItem &&
+    ['super_admin', 'reporting_manager', 'team_lead'].includes(user?.role) &&
+    (user.role === 'super_admin' || contextItem.team_id === user.team_id);
+  const contextCanWrite = contextItem?.canWrite === true;
+
   const deleteItems = deleteConfirm?.items || [];
   const deleteFileCount = deleteItems.filter((item) => item.type === 'file').length;
   const deleteFolderCount = deleteItems.filter((item) => item.type === 'folder').length;
@@ -1453,6 +1522,15 @@ export default function Browser() {
               <tr
                 key={`d${f.id}`}
                 className="folder-row"
+                onContextMenu={(e) => openContextMenu(e, {
+                  id: f.id,
+                  type: 'folder',
+                  name: f.name,
+                  sourceFolderId: f.parent_id,
+                  team_id: f.team_id,
+                  access: f.access,
+                  canWrite: f.access === 'read_write' && !!f.parent_id,
+                })}
                 onDragOver={(e) => handleFolderDragOver(e, f)}
                 onDrop={(e) => handleFolderDrop(e, f)}
               >
@@ -1507,7 +1585,21 @@ export default function Browser() {
               const key = `file:${file.id}`;
 
               return (
-                <tr key={`f${file.id}`} className="file-row">
+                <tr
+                  key={`f${file.id}`}
+                  className="file-row"
+                  onContextMenu={(e) => openContextMenu(e, {
+                    id: file.id,
+                    type: 'file',
+                    name: file.original_name,
+                    original_name: file.original_name,
+                    size: file.size,
+                    folder_id: file.folder_id,
+                    team_id: file.team_id || data.current?.team_id,
+                    access: file.access,
+                    canWrite: file.access === 'read_write',
+                  })}
+                >
                   <td className="selection-cell">
                     <input
                       className="selection-checkbox"
@@ -1564,6 +1656,39 @@ export default function Browser() {
           </tbody>
         </table>
       </div>
+
+      {contextMenu && (
+        <div
+          className="file-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          role="menu"
+          aria-label={`Actions for ${contextItem.name}`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {contextItem.type === 'folder' && (
+            <button type="button" role="menuitem" onClick={() => runContextAction('open')}>Open</button>
+          )}
+          {contextItem.type === 'file' && (
+            <button type="button" role="menuitem" onClick={() => runContextAction('download')}>Download</button>
+          )}
+          <button type="button" role="menuitem" onClick={() => runContextAction('details')}>Details</button>
+          {contextCanExtract && (
+            <button type="button" role="menuitem" onClick={() => runContextAction('extract')}>Extract</button>
+          )}
+          {contextCanRename && (
+            <button type="button" role="menuitem" onClick={() => runContextAction('rename')}>Rename</button>
+          )}
+          {contextCanManagePermissions && (
+            <button type="button" role="menuitem" onClick={() => runContextAction('permissions')}>Permissions</button>
+          )}
+          {contextCanWrite && (
+            <>
+              <button type="button" role="menuitem" onClick={() => runContextAction('move')}>Move</button>
+              <button type="button" role="menuitem" className="context-danger" onClick={() => runContextAction('delete')}>Delete</button>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Share Folder Dialog */}
       {sharingFolder && (
