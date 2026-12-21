@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api, { errMsg } from '../api';
 import { useAuth } from '../AuthContext';
 import { useToast } from '../ToastContext';
@@ -653,7 +654,10 @@ function MoveModal({ items, onClose, onMoved }) {
 export default function Browser() {
   const { user } = useAuth();
   const toast = useToast();
-  const [parent, setParent] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const folderParam = searchParams.get('folder');
+  const parsedParent = folderParam ? Number(folderParam) : null;
+  const parent = Number.isInteger(parsedParent) && parsedParent > 0 ? parsedParent : null;
   const [data, setData] = useState({ folders: [], files: [], breadcrumbs: [] });
   const [storageUsage, setStorageUsage] = useState(null);
   const [error, setError] = useState('');
@@ -680,6 +684,13 @@ export default function Browser() {
   const fileInput = useRef();
   const folderInput = useRef();
   const selectAllRef = useRef();
+
+  const setParent = useCallback((folderId) => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (folderId) nextParams.set('folder', String(folderId));
+    else nextParams.delete('folder');
+    setSearchParams(nextParams);
+  }, [searchParams, setSearchParams]);
 
   const load = useCallback(async () => {
     try {
