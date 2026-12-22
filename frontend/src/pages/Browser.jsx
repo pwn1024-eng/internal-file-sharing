@@ -447,12 +447,22 @@ function MoveModal({ items, onClose, onMoved }) {
   const activeRootId = browsePath[0]?.id ?? null;
   const targetFolderObj = targets.find((t) => String(t.id) === String(targetFolderId));
 
+  const openFolder = (folderId) => {
+    setBrowseFolderId(folderId);
+    if (folderId == null) {
+      setTargetFolderId('');
+      return;
+    }
+    const folder = targetsById.get(folderId);
+    if (folder?.canMoveInto) setTargetFolderId(String(folderId));
+  };
+
   const handleBack = () => {
     if (!browseFolderId) {
       onClose();
       return;
     }
-    setBrowseFolderId(
+    openFolder(
       currentBrowseFolder && targetsById.has(currentBrowseFolder.parent_id)
         ? currentBrowseFolder.parent_id
         : null
@@ -526,7 +536,7 @@ function MoveModal({ items, onClose, onMoved }) {
             <button
               type="button"
               className={`move-sidebar-item${browseFolderId === null ? ' is-active' : ''}`}
-              onClick={() => setBrowseFolderId(null)}
+              onClick={() => openFolder(null)}
               disabled={loading}
             >
               <span aria-hidden="true">🗂️</span>
@@ -537,7 +547,7 @@ function MoveModal({ items, onClose, onMoved }) {
                 key={folder.id}
                 type="button"
                 className={`move-sidebar-item${String(activeRootId) === String(folder.id) ? ' is-active' : ''}`}
-                onClick={() => setBrowseFolderId(folder.id)}
+                onClick={() => openFolder(folder.id)}
                 disabled={loading}
                 title={folder.name}
               >
@@ -551,7 +561,7 @@ function MoveModal({ items, onClose, onMoved }) {
             <div className="move-pane-heading">
               <div className="crumbs">
                 <span className="move-path-label">Path</span>
-                <button type="button" className="move-breadcrumb" onClick={() => setBrowseFolderId(null)}>
+                <button type="button" className="move-breadcrumb" onClick={() => openFolder(null)}>
                   Accessible folders
                 </button>
                 {browsePath.map((folder) => (
@@ -560,7 +570,7 @@ function MoveModal({ items, onClose, onMoved }) {
                     <button
                       type="button"
                       className="move-breadcrumb"
-                      onClick={() => setBrowseFolderId(folder.id)}
+                      onClick={() => openFolder(folder.id)}
                     >
                       {folder.name}
                     </button>
@@ -582,7 +592,7 @@ function MoveModal({ items, onClose, onMoved }) {
                 <div
                   key={folder.id}
                   className={`move-folder-row${String(folder.id) === targetFolderId ? ' is-selected' : ''}`}
-                  onDoubleClick={() => !loading && setBrowseFolderId(folder.id)}
+                  onDoubleClick={() => !loading && openFolder(folder.id)}
                   title={`Double-click to open ${folder.name}`}
                 >
                   <button
@@ -1063,12 +1073,12 @@ export default function Browser() {
     }
   };
 
-  const compressSelected = async () => {
-    if (!selectedItems.length || compressing) return;
+  const compressSelected = async (itemsToCompress = selectedItems) => {
+    if (!itemsToCompress.length || compressing) return;
     setCompressing(true);
     try {
       const { data: result } = await api.post('/files/compress', {
-        items: selectedItems.map(({ type, id }) => ({ type, id })),
+        items: itemsToCompress.map(({ type, id }) => ({ type, id })),
         folderId: parent,
       });
       toast.success(`Created ${result.file.original_name}`);
@@ -1176,6 +1186,8 @@ export default function Browser() {
       setSelectedItems([item]);
       if (item.type === 'folder') setSharingFolder(item);
       else setPermFile(item);
+    } else if (action === 'compress') {
+      compressSelected([item]);
     } else if (action === 'move') {
       setMoveItems([item]);
     } else if (action === 'delete') {
@@ -1195,6 +1207,7 @@ export default function Browser() {
     ['super_admin', 'reporting_manager', 'team_lead'].includes(user?.role) &&
     (user.role === 'super_admin' || contextItem.team_id === user.team_id);
   const contextCanWrite = contextItem?.canWrite === true;
+  const contextCanCompress = contextCanWrite && canWrite;
 
   const deleteItems = deleteConfirm?.items || [];
   const deleteFileCount = deleteItems.filter((item) => item.type === 'file').length;
@@ -1271,11 +1284,6 @@ export default function Browser() {
                 </button>
               </>
             )}
-            {data.canManage && data.current && (
-              <button className="btn-share" onClick={() => setSharingFolder(data.current)}>
-                Share folder
-              </button>
-            )}
             {canWrite && (
               <>
                 <input ref={fileInput} type="file" multiple hidden onChange={upload} />
@@ -1330,15 +1338,6 @@ export default function Browser() {
                   Rename
                 </button>
               )}
-              {canWrite && selectedCanWrite && (
-                <button
-                  className="btn-secondary btn-small"
-                  onClick={compressSelected}
-                  disabled={compressing}
-                >
-                  {compressing ? 'Compressing…' : `Compress selected (${selectedItems.length})`}
-                </button>
-              )}
               {canManageSelectedPermissions &&
                 (selectedItems.length === 1 || selectedItems.every((item) => item.type === 'file')) && (
                 <button
@@ -1347,22 +1346,6 @@ export default function Browser() {
                 >
                   Permissions ({selectedItems.length === 1 ? 1 : selectedFileCount})
                 </button>
-              )}
-              {selectedCanWrite && (
-                <>
-                  <button
-                    className="btn-secondary btn-small"
-                    onClick={() => setMoveItems(selectedItems)}
-                  >
-                    Move selected ({selectedItems.length})
-                  </button>
-                  <button
-                    className="btn-danger btn-small"
-                    onClick={() => setDeleteConfirm({ items: selectedItems })}
-                  >
-                    Delete selected ({selectedItems.length})
-                  </button>
-                </>
               )}
             </div>
           )}
@@ -1676,7 +1659,12 @@ export default function Browser() {
             <button type="button" role="menuitem" onClick={() => runContextAction('rename')}>Rename</button>
           )}
           {contextCanManagePermissions && (
-            <button type="button" role="menuitem" onClick={() => runContextAction('permissions')}>Permissions</button>
+            <button type="button" role="menuitem" onClick={() => runContextAction('permissions')}>
+              {contextItem.type === 'folder' ? 'Share folder' : 'Permissions'}
+            </button>
+          )}
+          {contextCanCompress && (
+            <button type="button" role="menuitem" onClick={() => runContextAction('compress')}>Compress</button>
           )}
           {contextCanWrite && (
             <>
