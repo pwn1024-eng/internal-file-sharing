@@ -9,7 +9,8 @@ export default function Login() {
   const [form, setForm] = useState({ username: '', password: '' });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [passwordInvalid, setPasswordInvalid] = useState(false);
+  const [invalidFields, setInvalidFields] = useState({ username: false, password: false });
+  const [showPassword, setShowPassword] = useState(false);
   const passwordRef = useRef(null);
   const [notice] = useState(() => {
     const reason = new URLSearchParams(window.location.search).get('reason');
@@ -21,37 +22,83 @@ export default function Login() {
   const submit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
-    setPasswordInvalid(false);
+    setInvalidFields({ username: false, password: false });
     setError('');
     try {
       const data = await login(form.username.trim(), form.password);
       if (data.replacedSession) {
         window.alert(`Previous super admin session logged out from ${data.replacedSession.device} (${data.replacedSession.ip}).`);
       }
-      // Replace the login entry so browser back gestures return to the prior
-      // application page instead of reopening the login screen.
       nav('/', { replace: true });
     } catch (err) {
       setError(errMsg(err));
-      setPasswordInvalid(true);
+      setInvalidFields({ username: true, password: true });
       passwordRef.current?.focus();
     } finally {
       setSubmitting(false);
     }
   };
 
+  const updateField = (field, value) => {
+    setInvalidFields((current) => ({ ...current, [field]: false }));
+    setError('');
+    setForm((current) => ({ ...current, [field]: value }));
+  };
+
   return (
-    <form className={`card auth ${passwordInvalid ? 'auth-password-invalid' : ''}`} onSubmit={submit}>
-      <h2>Sign in</h2>
-      {notice && <p className="info">{notice}</p>}
-      {error && <p className="error">{error}</p>}
-      <input placeholder="Username or email" value={form.username}
-        onChange={(e) => setForm({ ...form, username: e.target.value })} required />
-      <input ref={passwordRef} className={passwordInvalid ? 'input-invalid' : ''} type="password" placeholder="Password" value={form.password}
-        onChange={(e) => { setPasswordInvalid(false); setError(''); setForm({ ...form, password: e.target.value }); }} aria-invalid={passwordInvalid} required />
-      <button type="submit" disabled={submitting}>{submitting ? <><span className="button-spinner" /> Signing in…</> : 'Login'}</button>
-      <p>No account? <Link to="/signup">Sign up</Link></p>
-    </form>
+    <main className="christmas-login-shell">
+      <div className="christmas-snow" aria-hidden="true">✦　❄　✧　❄　✦　❄　✧</div>
+      <div className="christmas-lights" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
+      <form className={`card auth christmas-auth ${error ? 'auth-invalid' : ''}`} onSubmit={submit}>
+        <div className="christmas-badge" aria-hidden="true">🎄</div>
+        <p className="christmas-eyebrow">Welcome to the winter workspace</p>
+        <h2>Sign in</h2>
+        <p className="christmas-subtitle">Your secure files are waiting under the lights.</p>
+        {notice && <p className="info">{notice}</p>}
+        {error && <p className="error christmas-error" role="alert">{error}</p>}
+        <label className="auth-field">
+          <span>Username or email</span>
+          <input
+            className={invalidFields.username ? 'input-invalid' : ''}
+            placeholder="you@example.com"
+            value={form.username}
+            onChange={(e) => updateField('username', e.target.value)}
+            aria-invalid={invalidFields.username}
+            autoComplete="username"
+            required
+          />
+        </label>
+        <label className="auth-field">
+          <span>Password</span>
+          <span className="password-input-wrap">
+            <input
+              ref={passwordRef}
+              className={invalidFields.password ? 'input-invalid' : ''}
+              type={showPassword ? 'text' : 'password'}
+              placeholder="Enter your password"
+              value={form.password}
+              onChange={(e) => updateField('password', e.target.value)}
+              aria-invalid={invalidFields.password}
+              autoComplete="current-password"
+              required
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              title={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? '🙈' : '👁️'}
+            </button>
+          </span>
+        </label>
+        <button className="christmas-login-button" type="submit" disabled={submitting}>
+          {submitting ? <><span className="button-spinner" /> Signing in…</> : <>Unlock workspace <span aria-hidden="true">→</span></>}
+        </button>
+        <p className="christmas-signup">No account? <Link to="/signup">Sign up</Link></p>
+      </form>
+      <div className="christmas-tree" aria-hidden="true">🎁　🎄　🎁</div>
+    </main>
   );
 }
-
