@@ -31,7 +31,10 @@ function Layout({ children }) {
   const canAccessAdmin = ['admin', 'super_admin', 'reporting_manager'].includes(user.role);
   const canAccessFiles = true;
   const [teamName, setTeamName] = useState('');
-  const [theme, setTheme] = useState(() => ['light', 'dark', 'ocean'].includes(localStorage.getItem('theme')) ? localStorage.getItem('theme') : 'light');
+  const themeOrder = ['light', 'dark', 'ocean', 'christmas'];
+  const themeLabels = { light: 'light', dark: 'dark', ocean: 'ocean', christmas: 'Christmas' };
+  const themeIcons = { light: '☾', dark: '☀', ocean: '◉', christmas: '🎄' };
+  const [theme, setTheme] = useState(() => themeOrder.includes(localStorage.getItem('theme')) ? localStorage.getItem('theme') : 'light');
   const [notificationPermission, setNotificationPermission] = useState(() => (
     typeof window !== 'undefined' && window.isSecureContext && 'Notification' in window
       ? window.Notification.permission
@@ -313,11 +316,11 @@ function Layout({ children }) {
             <button
               type="button"
               className="theme-toggle"
-              onClick={() => setTheme((current) => current === 'light' ? 'dark' : current === 'dark' ? 'ocean' : 'light')}
-              aria-label={`Switch to ${theme === 'light' ? 'dark' : theme === 'dark' ? 'ocean' : 'light'} theme`}
-              title={`Switch to ${theme === 'light' ? 'dark' : theme === 'dark' ? 'ocean' : 'light'} theme`}
+              onClick={() => setTheme((current) => themeOrder[(themeOrder.indexOf(current) + 1) % themeOrder.length])}
+              aria-label={`Switch to ${themeLabels[themeOrder[(themeOrder.indexOf(theme) + 1) % themeOrder.length]]} theme`}
+              title={`Switch to ${themeLabels[themeOrder[(themeOrder.indexOf(theme) + 1) % themeOrder.length]]} theme`}
             >
-              {theme === 'light' ? '☾' : theme === 'dark' ? '☀' : '◉'}
+              {themeIcons[theme]}
             </button>
             <span>{user.username}</span>
             <span className="role-tag">{user.role.replace(/_/g, ' ')}</span>

@@ -2538,6 +2538,85 @@ html[data-theme='dark'] select option {
   color: var(--text-primary);
 }
 
+/* Dark-mode contrast fixes for legacy fixed colors in detail dialogs and utility text. */
+html[data-theme='dark'] .modal-box,
+html[data-theme='dark'] .modal-box label,
+html[data-theme='dark'] .modal-box p,
+html[data-theme='dark'] .modal-box .file-details dt,
+html[data-theme='dark'] .modal-box .file-details dd,
+html[data-theme='dark'] .detail-cell,
+html[data-theme='dark'] .center-text,
+html[data-theme='dark'] .policy-desc,
+html[data-theme='dark'] .move-sidebar-label,
+html[data-theme='dark'] .move-destination-label {
+  color: var(--text-primary);
+}
+
+html[data-theme='dark'] .modal-box .file-details dt,
+html[data-theme='dark'] .policy-desc,
+html[data-theme='dark'] .move-sidebar-label,
+html[data-theme='dark'] .move-destination-label,
+html[data-theme='dark'] .center-text {
+  color: var(--text-secondary);
+}
+
+html[data-theme='dark'] .file-details > div {
+  border-color: var(--border-color);
+}
+
+html[data-theme='dark'] .btn-close {
+  color: var(--text-secondary);
+}
+
+html[data-theme='dark'] .btn-close:hover {
+  color: var(--text-primary);
+  background: var(--surface-muted);
+}
+
+/* Christmas is an optional workspace palette; layout and component behavior stay unchanged. */
+html[data-theme='christmas'] {
+  color-scheme: dark;
+  --app-bg: #092b35;
+  --surface: #103943;
+  --surface-muted: #164852;
+  --text-primary: #f8fafc;
+  --text-secondary: #b9d6d4;
+  --border-color: #2d6268;
+  --accent-purple: #d44753;
+  --accent-violet: #e66b70;
+  --accent-orange: #f5c85b;
+}
+
+html[data-theme='christmas'] body {
+  background-image: radial-gradient(circle at 10% 15%, rgba(255,255,255,.11) 0 1px, transparent 2px), radial-gradient(circle at 78% 72%, rgba(255,255,255,.09) 0 1px, transparent 2px);
+  background-size: 120px 120px, 170px 170px;
+}
+
+html[data-theme='christmas'] button,
+html[data-theme='christmas'] .btn-primary {
+  background: linear-gradient(110deg, #b92f3d, #d84b52);
+}
+
+html[data-theme='christmas'] button:hover:not(:disabled),
+html[data-theme='christmas'] .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(110deg, #a52634, #c83d47);
+}
+
+html[data-theme='christmas'] .tab-btn.active,
+html[data-theme='christmas'] .sidebar-nav a.active {
+  background: linear-gradient(120deg, #b92f3d, #d84b52);
+}
+
+html[data-theme='christmas'] .app-brand-icon,
+html[data-theme='christmas'] .folder-type-icon {
+  background: #f9e8ae;
+  color: #b92f3d;
+}
+
+html[data-theme='christmas'] .chat-panel-header {
+  background: linear-gradient(135deg, #b92f3d, #17606a);
+}
+
 .role-create-form {
   margin: 18px 0;
 }
