@@ -550,6 +550,7 @@ function MoveModal({ items, onClose, onMoved }) {
           <section className="move-folder-pane" aria-label="Choose a destination folder">
             <div className="move-pane-heading">
               <div className="crumbs">
+                <span className="move-path-label">Path</span>
                 <button type="button" className="move-breadcrumb" onClick={() => setBrowseFolderId(null)}>
                   Accessible folders
                 </button>
@@ -581,14 +582,20 @@ function MoveModal({ items, onClose, onMoved }) {
                 <div
                   key={folder.id}
                   className={`move-folder-row${String(folder.id) === targetFolderId ? ' is-selected' : ''}`}
+                  onDoubleClick={() => !loading && setBrowseFolderId(folder.id)}
+                  title={`Double-click to open ${folder.name}`}
                 >
                   <button
                     type="button"
                     className="move-folder-name"
-                    onClick={() => setTargetFolderId((current) => (
-                      String(folder.id) === current ? '' : String(folder.id)
-                    ))}
-                    disabled={!folder.canMoveInto || loading}
+                    onClick={() => {
+                      if (!folder.canMoveInto) return;
+                      setTargetFolderId((current) => (
+                        String(folder.id) === current ? '' : String(folder.id)
+                      ));
+                    }}
+                    disabled={loading}
+                    aria-disabled={!folder.canMoveInto}
                     aria-pressed={String(folder.id) === targetFolderId}
                     title={folder.canMoveInto
                       ? String(folder.id) === targetFolderId
@@ -605,16 +612,6 @@ function MoveModal({ items, onClose, onMoved }) {
                   <span className={`move-access${folder.canMoveInto ? ' can-move' : ''}`}>
                     {folder.canMoveInto ? 'Can move' : 'Read only'}
                   </span>
-                  <button
-                    type="button"
-                    className="move-open-folder"
-                    onClick={() => setBrowseFolderId(folder.id)}
-                    disabled={loading}
-                    aria-label={`Open ${folder.name}`}
-                    title={`Open ${folder.name}`}
-                  >
-                    ›
-                  </button>
                 </div>
               ))}
               {!visibleTargets.length && !targetsLoading && (
