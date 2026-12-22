@@ -1,4 +1,4 @@
-# Internal File Share (LAN File Sharing Portal)
+# Filenexus (LAN File Sharing Portal)
 
 An internal-network file sharing application with signup/login, team-based groups, role-based access control (RBAC), and files/folders stored on the server's local disk.
 

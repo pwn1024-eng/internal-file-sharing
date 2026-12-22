@@ -252,8 +252,8 @@ function Layout({ children }) {
         <Link to="/" className="app-brand">
           <span className="app-brand-icon" aria-hidden="true">▰</span>
           <span>
-            <strong>Internal File Share</strong>
-            <small>Enterprise storage</small>
+            <strong>Filenexus</strong>
+            <small>Secure workspace</small>
           </span>
         </Link>
         <span className="workspace-label">WORKSPACE</span>
@@ -327,6 +327,7 @@ function Layout({ children }) {
           </div>
         </header>
         <main className="container">{children}</main>
+        <footer className="app-footer">© 2026 Lentera Technologies. All rights reserved.</footer>
       </div>
       <ChatWidget />
       {showNotificationPrompt && (

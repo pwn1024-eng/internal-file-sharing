@@ -77,6 +77,7 @@ export default function Signup() {
         <p className="christmas-signup">Already registered? <Link to="/login">Sign in</Link></p>
       </form>
       <div className="christmas-tree" aria-hidden="true">🎄　🎁　🎄</div>
+      <footer className="auth-footer">© 2026 Lentera Technologies. All rights reserved.</footer>
     </main>
   );
 }

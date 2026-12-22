@@ -2,7 +2,7 @@
 
 ## Copy-and-paste prompt for Stitch
 
-Design a polished, responsive web UI for **Internal File Share**, a private file-sharing portal used by employees on an organization's internal network. This is a team-based file and folder management tool, not a public cloud drive: do not invent public share links, external guests, or consumer storage features.
+Design a polished, responsive web UI for **Filenexus**, a private file-sharing portal used by employees on an organization's internal network. This is a team-based file and folder management tool, not a public cloud drive: do not invent public share links, external guests, or consumer storage features.
 
 Create a cohesive product design with these screens:
 

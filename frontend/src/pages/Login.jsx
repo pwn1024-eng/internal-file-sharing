@@ -99,6 +99,7 @@ export default function Login() {
         <p className="christmas-signup">No account? <Link to="/signup">Sign up</Link></p>
       </form>
       <div className="christmas-tree" aria-hidden="true">🎁　🎄　🎁</div>
+      <footer className="auth-footer">© 2026 Lentera Technologies. All rights reserved.</footer>
     </main>
   );
 }

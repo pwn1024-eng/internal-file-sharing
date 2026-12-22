@@ -1497,6 +1497,31 @@ body {
 .app-main {
   min-height: 100vh;
   margin-left: 252px;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-main > .container {
+  flex: 1 0 auto;
+  width: 100%;
+}
+
+.app-footer {
+  flex: 0 0 auto;
+  padding: 12px 24px 18px;
+  color: var(--text-secondary, #64748b);
+  font-size: 11px;
+  text-align: center;
+}
+
+.auth-footer {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  left: 16px;
+  color: rgba(255, 255, 255, .72);
+  font-size: 11px;
+  text-align: center;
 }
 
 .app-topbar {
