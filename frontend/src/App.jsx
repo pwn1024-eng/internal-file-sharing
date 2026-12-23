@@ -35,6 +35,7 @@ function Layout({ children }) {
   const themeLabels = { light: 'light', dark: 'dark', ocean: 'ocean', christmas: 'Christmas' };
   const themeIcons = { light: '☾', dark: '☀', ocean: '◉', christmas: '🎄' };
   const [theme, setTheme] = useState(() => themeOrder.includes(localStorage.getItem('theme')) ? localStorage.getItem('theme') : 'light');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [notificationPermission, setNotificationPermission] = useState(() => (
     typeof window !== 'undefined' && window.isSecureContext && 'Notification' in window
       ? window.Notification.permission
@@ -247,7 +248,7 @@ function Layout({ children }) {
   };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarOpen ? '' : ' sidebar-collapsed'}`}>
       <aside className="app-sidebar">
         <Link to="/" className="app-brand">
           <span className="app-brand-icon" aria-hidden="true">▰</span>
@@ -287,6 +288,16 @@ function Layout({ children }) {
       </aside>
       <div className="app-main">
         <header className="app-topbar">
+          <button
+            type="button"
+            className="sidebar-toggle"
+            onClick={() => setSidebarOpen((open) => !open)}
+            aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+            aria-expanded={sidebarOpen}
+            title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+          >
+            {sidebarOpen ? '‹' : '☰'}
+          </button>
           <div className="topbar-context">
             <span>Internal network</span>
             <span className="breadcrumb-divider">/</span>
@@ -322,8 +333,17 @@ function Layout({ children }) {
             >
               {themeIcons[theme]}
             </button>
-            <span>{user.username}</span>
+            <div className="topbar-account">
+              <span className="user-avatar" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span>
+              <span className="topbar-account-copy">
+                <strong>{user.username}</strong>
+                <small>{teamName || user.role.replace(/_/g, ' ')}</small>
+              </span>
+            </div>
             <span className="role-tag">{user.role.replace(/_/g, ' ')}</span>
+            <button className="topbar-logout" onClick={handleLogout} aria-label="Log out" title="Log out">
+              Log out
+            </button>
           </div>
         </header>
         <main className="container">{children}</main>
