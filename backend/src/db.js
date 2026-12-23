@@ -126,10 +126,14 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 
 CREATE INDEX IF NOT EXISTS idx_folders_parent ON folders(parent_id);
+CREATE INDEX IF NOT EXISTS idx_folders_disk_path ON folders(disk_path);
 CREATE INDEX IF NOT EXISTS idx_files_folder ON files(folder_id);
+CREATE INDEX IF NOT EXISTS idx_files_uploaded_by ON files(uploaded_by);
 CREATE INDEX IF NOT EXISTS idx_perm_user ON folder_permissions(user_id);
+CREATE INDEX IF NOT EXISTS idx_perm_folder_user ON folder_permissions(folder_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_file_perm_user ON file_permissions(user_id);
 CREATE INDEX IF NOT EXISTS idx_file_perm_file ON file_permissions(file_id);
+CREATE INDEX IF NOT EXISTS idx_file_perm_file_user ON file_permissions(file_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_share_notifications_user ON share_notifications(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_pair ON chat_messages(sender_id, recipient_id, id);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_recipient ON chat_messages(recipient_id, read_at, id);

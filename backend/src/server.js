@@ -9,14 +9,18 @@ const { PORT, CLIENT_ORIGINS } = require('./config');
 require('./db');
 
 const app = express();
+const allowedOrigins = new Set(CLIENT_ORIGINS);
+app.set('trust proxy', 1);
 app.use(helmet({ 
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   contentSecurityPolicy: false,
 }));
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow all origins (all LAN IPs, hostnames, ports) without CORS errors
-    return callback(null, true);
+    // Same-origin requests have no Origin header. Cross-origin requests must
+    // be explicitly listed in CLIENT_ORIGINS to avoid exposing the API.
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    return callback(null, false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -41,7 +45,16 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 // Production: serve the built React app from the same server
 const dist = path.resolve(__dirname, '../../frontend/dist');
 if (fs.existsSync(dist)) {
-  app.use(express.static(dist));
+  app.use(express.static(dist, {
+    etag: true,
+    setHeaders: (res, filePath) => {
+      if (path.basename(filePath) === 'index.html') {
+        res.setHeader('Cache-Control', 'no-cache');
+      } else {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    },
+  }));
   app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
