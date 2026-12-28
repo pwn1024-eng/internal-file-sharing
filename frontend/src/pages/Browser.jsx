@@ -58,9 +58,7 @@ function FolderPermissionsDialog({ folder, onClose }) {
 
   const load = useCallback(() => {
     api.get(`/folders/${folder.id}/permissions`).then((r) => setPerms(r.data));
-    if (folder.team_id) {
-      api.get('/users/shareable').then((r) => setMembers(r.data));
-    }
+    api.get('/users/shareable').then((r) => setMembers(r.data));
   }, [folder]);
 
   useEffect(() => {
@@ -188,9 +186,7 @@ function FilePermissionsDialog({ file, folder, onClose }) {
 
   const load = useCallback(() => {
     api.get(`/files/${file.id}/permissions`).then((r) => setFilePerms(r.data));
-    if (folder.team_id) {
-      api.get('/users/shareable').then((r) => setMembers(r.data));
-    }
+    api.get('/users/shareable').then((r) => setMembers(r.data));
   }, [file, folder]);
 
   useEffect(() => {
@@ -786,8 +782,8 @@ export default function Browser() {
     canWrite;
   const selectedKeys = new Set(selectedItems.map((item) => item.key));
   const selectedVisibleCount = selectableItems.filter((item) => selectedKeys.has(item.key)).length;
-  const canManageSelectedPermissions = ['super_admin', 'reporting_manager', 'team_lead'].includes(user?.role) &&
-    selectedItems.every((item) => user.role === 'super_admin' || item.team_id === user.team_id);
+  const canManageSelectedPermissions = ['admin', 'super_admin', 'reporting_manager', 'team_lead'].includes(user?.role) &&
+    selectedItems.every((item) => ['admin', 'super_admin'].includes(user.role) || item.team_id === user.team_id);
 
   useEffect(() => {
     setSelectedItems([]);
@@ -1204,8 +1200,8 @@ export default function Browser() {
     && contextItem.access === 'read_write'
     && canWrite;
   const contextCanManagePermissions = contextItem &&
-    ['super_admin', 'reporting_manager', 'team_lead'].includes(user?.role) &&
-    (user.role === 'super_admin' || contextItem.team_id === user.team_id);
+    ['admin', 'super_admin', 'reporting_manager', 'team_lead'].includes(user?.role) &&
+    (['admin', 'super_admin'].includes(user.role) || contextItem.team_id === user.team_id);
   const contextCanWrite = contextItem?.canWrite === true;
   const contextCanCompress = contextCanWrite && canWrite;
 
@@ -1660,7 +1656,7 @@ export default function Browser() {
           )}
           {contextCanManagePermissions && (
             <button type="button" role="menuitem" onClick={() => runContextAction('permissions')}>
-              {contextItem.type === 'folder' ? 'Share folder' : 'Permissions'}
+              {contextItem.type === 'folder' ? 'Share folder' : 'Share file'}
             </button>
           )}
           {contextCanCompress && (
