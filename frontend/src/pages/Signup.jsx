@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errMsg } from '../api';
+import ChristmasOverlay from '../components/ChristmasOverlay';
 
 export default function Signup() {
   const [teams, setTeams] = useState([]);
@@ -26,6 +27,7 @@ export default function Signup() {
 
   return (
     <main className="christmas-login-shell christmas-signup-shell">
+      <ChristmasOverlay />
       <div className="christmas-snow" aria-hidden="true">✦　❄　✧　❄　✦　❄　✧</div>
       <div className="christmas-lights" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
       <form className="card auth christmas-auth christmas-signup-card" onSubmit={submit}>
