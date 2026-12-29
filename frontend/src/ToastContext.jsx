@@ -43,6 +43,7 @@ export function ToastProvider({ children }) {
               {t.type === 'success' && '✓'}
               {t.type === 'error' && '✕'}
               {t.type === 'info' && 'ℹ'}
+              {t.type === 'chat' && '💬'}
             </span>
             <span className="toast-msg">{t.message}</span>
             <button

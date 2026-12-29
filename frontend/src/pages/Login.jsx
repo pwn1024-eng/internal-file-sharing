@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { errMsg } from '../api';
+import ChristmasOverlay from '../components/ChristmasOverlay';
 
 export default function Login() {
   const { login } = useAuth();
@@ -47,6 +48,7 @@ export default function Login() {
 
   return (
     <main className="christmas-login-shell">
+      <ChristmasOverlay />
       <div className="christmas-snow" aria-hidden="true">✦　❄　✧　❄　✦　❄　✧</div>
       <div className="christmas-lights" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
       <form className={`card auth christmas-auth ${error ? 'auth-invalid' : ''}`} onSubmit={submit}>

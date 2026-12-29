@@ -8,7 +8,6 @@ import Signup from './pages/Signup';
 import Browser from './pages/Browser';
 import Admin from './pages/Admin';
 import ChatWidget from './components/ChatWidget';
-import ChristmasOverlay from './components/ChristmasOverlay';
 
 function Protected({ children, roles }) {
   const { user, loading } = useAuth();
@@ -164,6 +163,7 @@ function Layout({ children }) {
           sessionStorage.setItem(`chatNotificationCursor-${user.id}`, message.id);
           const body = message.body.length > 120 ? `${message.body.slice(0, 117)}…` : message.body;
           const title = `New message from ${message.sender}`;
+          showChat(`${title}: ${body}`);
           if (notificationPermission === 'granted') {
             try {
               const browserNotification = new window.Notification(title, { body });
@@ -173,10 +173,7 @@ function Layout({ children }) {
               };
             } catch (error) {
               showError(error.message || 'Unable to display a browser notification');
-              showChat(`${title}: ${body}`);
             }
-          } else {
-            showChat(`${title}: ${body}`);
           }
         }
       } catch (error) {
@@ -202,7 +199,7 @@ function Layout({ children }) {
           }
         }
         await pollForMessages();
-        if (active) timer = window.setInterval(pollForMessages, 10000);
+        if (active) timer = window.setInterval(pollForMessages, 4000);
       } catch (error) {
         if (active) showError(errMsg(error));
       }
@@ -338,10 +335,12 @@ function Layout({ children }) {
               <span className="user-avatar" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span>
               <span className="topbar-account-copy">
                 <strong>{user.username}</strong>
-                <small>{teamName || user.role.replace(/_/g, ' ')}</small>
+                {teamName && <small>{teamName}</small>}
               </span>
             </div>
-            <span className="role-tag">{user.role.replace(/_/g, ' ')}</span>
+            {user.role.replace(/_/g, ' ').toLowerCase() !== user.username.trim().toLowerCase() && (
+              <span className="role-tag">{user.role.replace(/_/g, ' ')}</span>
+            )}
             <button className="topbar-logout" onClick={handleLogout} aria-label="Log out" title="Log out">
               Log out
             </button>
@@ -395,33 +394,30 @@ function Layout({ children }) {
 
 export default function App() {
   return (
-    <>
-      <ChristmasOverlay />
-      <Routes>
-        <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
-        <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
-        <Route
-          path="/"
-          element={
-            <Protected roles={['admin', 'super_admin', 'infra', 'reporting_manager', 'team_lead', 'senior', 'junior', 'intern']}>
-              <Layout>
-                <Browser />
-              </Layout>
-            </Protected>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <Protected roles={['admin', 'super_admin', 'reporting_manager']}>
-              <Layout>
-                <Admin />
-              </Layout>
-            </Protected>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </>
+    <Routes>
+      <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+      <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
+      <Route
+        path="/"
+        element={
+          <Protected roles={['admin', 'super_admin', 'infra', 'reporting_manager', 'team_lead', 'senior', 'junior', 'intern']}>
+            <Layout>
+              <Browser />
+            </Layout>
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <Protected roles={['admin', 'super_admin', 'reporting_manager']}>
+            <Layout>
+              <Admin />
+            </Layout>
+          </Protected>
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
