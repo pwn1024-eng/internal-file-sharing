@@ -739,9 +739,26 @@ export default function Admin() {
       {isAdmin && activeTab === 'settings' && (
         <div className="card">
           <h3>System Settings</h3>
-          <p className="subtitle">Control cross-team file sharing and each user's upload storage quota.</p>
+          <p className="subtitle">Control group-wide visibility, cross-team file sharing, and each user's upload storage quota.</p>
           {settings && (
             <div className="policy-list">
+              <div className="policy-row">
+                <div className="policy-info">
+                  <strong>Group-wide folder &amp; file access</strong>
+                  <span className="policy-desc">
+                    Allow users to view all folders and files inside their assigned team/group. Only Infra and Admins can view every group.
+                  </span>
+                </div>
+                <button
+                  className={settings.groupWideAccessEnabled ? 'btn-primary' : 'btn-secondary'}
+                  onClick={() => saveSettings({
+                    groupWideAccessEnabled: !settings.groupWideAccessEnabled,
+                  })}
+                  disabled={settingsSaving}
+                >
+                  {settings.groupWideAccessEnabled ? 'Enabled' : 'Disabled'}
+                </button>
+              </div>
               <div className="policy-row">
                 <div className="policy-info">
                   <strong>Cross-team sharing</strong>

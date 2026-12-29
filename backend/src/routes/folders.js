@@ -4,6 +4,7 @@ const path = require('path');
 const db = require('../db');
 const { auth, requireRole } = require('../middleware/auth');
 const A = require('../services/access');
+const { isGroupWideAccessEnabled } = require('../services/settings');
 const { safeName, absPath } = require('../utils/fsSafe');
 const { audit } = require('../services/audit');
 
@@ -43,7 +44,7 @@ router.get('/', (req, res) => {
     let rows;
     if (['admin', 'super_admin', 'infra'].includes(user.role)) {
       rows = db.prepare('SELECT * FROM folders WHERE parent_id IS NULL ORDER BY name').all();
-    } else if (['reporting_manager', 'team_lead'].includes(user.role)) {
+    } else if (['reporting_manager', 'team_lead'].includes(user.role) || (isGroupWideAccessEnabled() && user.team_id)) {
       rows = db.prepare('SELECT * FROM folders WHERE parent_id IS NULL AND team_id = ? ORDER BY name').all(user.team_id);
     } else {
       rows = [];

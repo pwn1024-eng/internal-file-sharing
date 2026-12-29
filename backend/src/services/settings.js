@@ -12,6 +12,13 @@ const isCrossTeamSharingEnabled = () => {
   return value === 'true';
 };
 
+const isGroupWideAccessEnabled = () => {
+  const row = db.prepare("SELECT value FROM app_settings WHERE key = 'group_wide_access_enabled'").get();
+  if (!row) return true;
+  if (!['true', 'false'].includes(row.value)) throw new Error('Invalid group-wide access setting');
+  return row.value === 'true';
+};
+
 const getUserStorageLimitBytes = (userId) => {
   if (userId !== undefined) {
     const user = db.prepare('SELECT storage_limit_bytes FROM users WHERE id = ?').get(userId);
@@ -28,6 +35,7 @@ const getUserStorageLimitBytes = (userId) => {
 function getSettings() {
   return {
     crossTeamSharingEnabled: isCrossTeamSharingEnabled(),
+    groupWideAccessEnabled: isGroupWideAccessEnabled(),
     userStorageLimitBytes: getUserStorageLimitBytes(),
   };
 }
@@ -35,6 +43,7 @@ function getSettings() {
 module.exports = {
   getSetting,
   isCrossTeamSharingEnabled,
+  isGroupWideAccessEnabled,
   getUserStorageLimitBytes,
   getSettings,
 };

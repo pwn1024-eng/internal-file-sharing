@@ -1,5 +1,5 @@
 const db = require('../db');
-const { isCrossTeamSharingEnabled } = require('./settings');
+const { isCrossTeamSharingEnabled, isGroupWideAccessEnabled } = require('./settings');
 
 const RANK = { none: 0, read: 1, read_write: 2 };
 // Administrators can browse and manage files across all teams. Keep this
@@ -49,6 +49,10 @@ function getAccess(user, folder) {
   let best = 'none';
   for (const r of rows) {
     if (RANK[r.access] > RANK[best]) best = r.access;
+  }
+
+  if (best === 'none' && isGroupWideAccessEnabled() && user.team_id && folder.team_id === user.team_id) {
+    best = 'read';
   }
 
   const cap = roleCap(user.role);

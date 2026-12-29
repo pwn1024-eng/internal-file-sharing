@@ -8,6 +8,7 @@ import Signup from './pages/Signup';
 import Browser from './pages/Browser';
 import Admin from './pages/Admin';
 import ChatWidget from './components/ChatWidget';
+import ChristmasOverlay from './components/ChristmasOverlay';
 
 function Protected({ children, roles }) {
   const { user, loading } = useAuth();
@@ -394,30 +395,33 @@ function Layout({ children }) {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
-      <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
-      <Route
-        path="/"
-        element={
-          <Protected roles={['admin', 'super_admin', 'infra', 'reporting_manager', 'team_lead', 'senior', 'junior', 'intern']}>
-            <Layout>
-              <Browser />
-            </Layout>
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin"
-        element={
-          <Protected roles={['admin', 'super_admin', 'reporting_manager']}>
-            <Layout>
-              <Admin />
-            </Layout>
-          </Protected>
-        }
-      />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <ChristmasOverlay />
+      <Routes>
+        <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+        <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
+        <Route
+          path="/"
+          element={
+            <Protected roles={['admin', 'super_admin', 'infra', 'reporting_manager', 'team_lead', 'senior', 'junior', 'intern']}>
+              <Layout>
+                <Browser />
+              </Layout>
+            </Protected>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <Protected roles={['admin', 'super_admin', 'reporting_manager']}>
+              <Layout>
+                <Admin />
+              </Layout>
+            </Protected>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
   );
 }

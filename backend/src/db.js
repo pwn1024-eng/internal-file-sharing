@@ -214,6 +214,7 @@ INSERT OR IGNORE INTO role_policies (role, max_access) VALUES
 
 INSERT OR IGNORE INTO app_settings (key, value) VALUES
   ('cross_team_sharing_enabled','true'),
+  ('group_wide_access_enabled','true'),
   ('user_storage_limit_bytes','1073741824');
 `);
 

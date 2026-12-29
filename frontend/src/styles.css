@@ -2856,3 +2856,99 @@ html[data-theme='ocean'] .chat-panel-header { background: linear-gradient(135deg
 .chat-compose button { width: 38px; margin: 0; padding: 0; border-radius: 9px; }
 .chat-error { margin: 7px 12px 0; color: #b91c1c; font-size: 11px; }
 @media (max-width: 640px) { .chat-widget { right: 15px; bottom: 15px; } .chat-panel { height: min(500px, calc(100vh - 100px)); } }
+
+/* Christmas snowfall & Santa with reindeer flying left-to-right */
+.christmas-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.christmas-snowfall {
+  position: absolute;
+  inset: 0;
+}
+
+.snowflake {
+  position: absolute;
+  top: -10vh;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  user-select: none;
+  animation: snowfall linear infinite;
+}
+
+html[data-theme='light'] .snowflake,
+html[data-theme='ocean'] .snowflake {
+  color: rgba(148, 197, 240, 0.82);
+  text-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+.santa-flight {
+  position: fixed;
+  top: 72px;
+  left: 0;
+  will-change: transform;
+  animation: santaFly 18s linear infinite;
+}
+
+.santa-bob {
+  animation: santaBob 2.4s ease-in-out infinite;
+}
+
+.santa-sleigh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 32px;
+  line-height: 1;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.25));
+  transform: scaleX(-1);
+}
+
+.santa-reindeer {
+  letter-spacing: -2px;
+}
+
+@keyframes snowfall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(18px, 50vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(-12px, 110vh, 0) rotate(360deg);
+  }
+}
+
+@keyframes santaFly {
+  0% {
+    transform: translate3d(-280px, 0, 0);
+  }
+  100% {
+    transform: translate3d(calc(100vw + 280px), 0, 0);
+  }
+}
+
+@keyframes santaBob {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowflake,
+  .santa-flight,
+  .santa-bob {
+    animation: none;
+  }
+  .santa-flight {
+    display: none;
+  }
+}
