@@ -26,7 +26,7 @@ function PublicOnly({ children }) {
 
 function Layout({ children }) {
   const { user, logout } = useAuth();
-  const { error: showError, info: showInfo, success: showSuccess, chat: showChat } = useToast();
+  const { error: showError, info: showInfo, success: showSuccess } = useToast();
   const location = useLocation();
   const canAccessAdmin = ['admin', 'super_admin', 'reporting_manager'].includes(user.role);
   const canAccessFiles = true;
@@ -103,10 +103,7 @@ function Layout({ children }) {
               };
             } catch (error) {
               showError(error.message || 'Unable to display a browser notification');
-              showInfo(message);
             }
-          } else {
-            showInfo(message);
           }
         }
       } catch (error) {
@@ -163,7 +160,6 @@ function Layout({ children }) {
           sessionStorage.setItem(`chatNotificationCursor-${user.id}`, message.id);
           const body = message.body.length > 120 ? `${message.body.slice(0, 117)}…` : message.body;
           const title = `New message from ${message.sender}`;
-          showChat(`${title}: ${body}`);
           if (notificationPermission === 'granted') {
             try {
               const browserNotification = new window.Notification(title, { body });
@@ -210,7 +206,7 @@ function Layout({ children }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [notificationPermission, showChat, showError, showInfo, user.id]);
+  }, [notificationPermission, showError, user.id]);
 
   const enableBrowserNotifications = async () => {
     if (!window.isSecureContext || !('Notification' in window)) {

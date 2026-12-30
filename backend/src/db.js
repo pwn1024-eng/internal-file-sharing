@@ -125,6 +125,15 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   read_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS chat_message_reactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  message_id INTEGER NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (message_id, user_id, emoji)
+);
+
 CREATE INDEX IF NOT EXISTS idx_folders_parent ON folders(parent_id);
 CREATE INDEX IF NOT EXISTS idx_folders_disk_path ON folders(disk_path);
 CREATE INDEX IF NOT EXISTS idx_files_folder ON files(folder_id);
@@ -137,6 +146,7 @@ CREATE INDEX IF NOT EXISTS idx_file_perm_file_user ON file_permissions(file_id, 
 CREATE INDEX IF NOT EXISTS idx_share_notifications_user ON share_notifications(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_pair ON chat_messages(sender_id, recipient_id, id);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_recipient ON chat_messages(recipient_id, read_at, id);
+CREATE INDEX IF NOT EXISTS idx_chat_reactions_message ON chat_message_reactions(message_id);
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id, revoked_at);
 `);
 

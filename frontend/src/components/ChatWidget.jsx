@@ -11,6 +11,8 @@ const ALLOWED_IMAGE_TYPES = new Set([
   'image/avif',
 ]);
 
+const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
+
 const ALLOWED_IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|avif)$/i;
 
 const formatTime = (value) => value
@@ -91,6 +93,16 @@ function ChatMessageImage({ messageId, imageName, onError }) {
     }
   };
 
+  const downloadImage = () => {
+    if (!src) return;
+    const link = document.createElement('a');
+    link.href = src;
+    link.download = imageName || 'chat-image.png';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
   if (!src) {
     return <div className="chat-image-loading">Loading image…</div>;
   }
@@ -98,14 +110,24 @@ function ChatMessageImage({ messageId, imageName, onError }) {
   return (
     <div className="chat-image-wrap">
       <img src={src} alt={imageName || 'Shared image'} className="chat-image" />
-      <button
-        type="button"
-        className="chat-copy-image-btn"
-        onClick={copyImage}
-        title="Copy image to clipboard"
-      >
-        {copied ? '✓ Copied' : '⎘ Copy image'}
-      </button>
+      <div className="chat-image-actions">
+        <button
+          type="button"
+          className="chat-copy-image-btn"
+          onClick={copyImage}
+          title="Copy image to clipboard"
+        >
+          {copied ? '✓ Copied' : '⎘ Copy image'}
+        </button>
+        <button
+          type="button"
+          className="chat-copy-image-btn"
+          onClick={downloadImage}
+          title="Download image"
+        >
+          ⬇ Download
+        </button>
+      </div>
     </div>
   );
 }
@@ -132,6 +154,7 @@ export default function ChatWidget() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [reactionPickerFor, setReactionPickerFor] = useState(null);
   const endRef = useRef(null);
   const fileInputRef = useRef(null);
 
@@ -233,6 +256,18 @@ export default function ChatWidget() {
     if (file) attachImageFile(file);
   };
 
+  const toggleReaction = async (messageId, emoji) => {
+    try {
+      const { data } = await api.post(`/chat/messages/${messageId}/reactions`, { emoji });
+      setMessages((current) => current.map((msg) => (
+        msg.id === messageId ? { ...msg, reactions: data.reactions || [] } : msg
+      )));
+      setReactionPickerFor(null);
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  };
+
   const send = async (event) => {
     event.preventDefault();
     if (!selected || (!draft.trim() && !pendingImage) || loading) return;
@@ -318,7 +353,48 @@ export default function ChatWidget() {
                       />
                     )}
                     {message.body && <span>{message.body}</span>}
-                    <time>{formatTime(message.created_at)}</time>
+                    <div className="chat-message-meta">
+                      <time>{formatTime(message.created_at)}</time>
+                      <button
+                        type="button"
+                        className="chat-react-trigger"
+                        onClick={() => setReactionPickerFor((cur) => (cur === message.id ? null : message.id))}
+                        title="Add reaction"
+                        aria-label="Add reaction"
+                      >
+                        ☺+
+                      </button>
+                    </div>
+                    {reactionPickerFor === message.id && (
+                      <div className="chat-reaction-picker" role="toolbar" aria-label="Choose reaction">
+                        {REACTION_EMOJIS.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            className="chat-reaction-option"
+                            onClick={() => toggleReaction(message.id, emoji)}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {message.reactions?.length > 0 && (
+                      <div className="chat-reactions-list">
+                        {message.reactions.map((r) => (
+                          <button
+                            key={r.emoji}
+                            type="button"
+                            className={`chat-reaction-pill ${r.reacted ? 'is-reacted' : ''}`}
+                            onClick={() => toggleReaction(message.id, r.emoji)}
+                            title="Toggle reaction"
+                          >
+                            <span>{r.emoji}</span>
+                            <small>{r.count}</small>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
                 {!messages.length && <p className="chat-empty">Start the conversation or paste an image.</p>}
