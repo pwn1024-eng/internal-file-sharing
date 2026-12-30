@@ -1,9 +1,78 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const multer = require('multer');
 const db = require('../db');
 const { auth } = require('../middleware/auth');
+const { STORAGE_ROOT, MAX_FILE_MB } = require('../config');
+const { safeName } = require('../utils/fsSafe');
+const { getUserStorageLimitBytes, getUserUsedStorageBytes } = require('../services/settings');
 
 const router = express.Router();
 router.use(auth);
+
+const CHAT_STORAGE_DIR = path.join(STORAGE_ROOT, '_chat');
+fs.mkdirSync(CHAT_STORAGE_DIR, { recursive: true });
+
+const ALLOWED_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/gif',
+  'image/webp',
+  'image/bmp',
+  'image/avif',
+]);
+
+const ALLOWED_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.avif']);
+const MAX_CHAT_IMAGE_BYTES = Math.min(Number(MAX_FILE_MB || 25), 25) * 1024 * 1024;
+
+const chatUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, CHAT_STORAGE_DIR),
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase();
+      const safeExt = ALLOWED_IMAGE_EXTS.has(ext) ? ext : '.png';
+      cb(null, `${crypto.randomBytes(16).toString('hex')}${safeExt}`);
+    },
+  }),
+  limits: { fileSize: MAX_CHAT_IMAGE_BYTES, files: 1 },
+  fileFilter: (req, file, cb) => {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (!ALLOWED_IMAGE_MIMES.has(mime) || (ext && !ALLOWED_IMAGE_EXTS.has(ext))) {
+      const err = new Error('Only image files are allowed in chat (videos and other files are not permitted)');
+      err.status = 400;
+      return cb(err);
+    }
+    cb(null, true);
+  },
+});
+
+const handleChatUpload = (req, res, next) => {
+  if (!req.is('multipart/form-data')) return next();
+  chatUpload.single('image')(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: `Chat image must be under ${Math.round(MAX_CHAT_IMAGE_BYTES / (1024 * 1024))} MB` });
+    }
+    return res.status(err.status || 400).json({ error: err.message || 'Invalid image upload' });
+  });
+};
+
+const formatMessageRow = (row) => ({
+  id: row.id,
+  sender_id: row.sender_id,
+  recipient_id: row.recipient_id,
+  body: row.body,
+  image_name: row.image_name || null,
+  image_mime: row.image_mime || null,
+  image_size: Number(row.image_size || 0),
+  has_image: Boolean(row.image_path),
+  created_at: row.created_at,
+  read_at: row.read_at,
+});
 
 router.get('/users', (req, res) => {
   res.json(db.prepare(`
@@ -23,18 +92,26 @@ router.get('/notifications/cursor', (req, res) => {
 router.get('/notifications', (req, res) => {
   const after = Number(req.query.after || 0);
   if (!Number.isSafeInteger(after) || after < 0) return res.status(400).json({ error: 'Invalid notification cursor' });
-  res.json(db.prepare(`
-    SELECT m.id, m.body, m.created_at, u.username AS sender
+  const rows = db.prepare(`
+    SELECT m.id, m.body, m.image_path, m.created_at, u.username AS sender
     FROM chat_messages m JOIN users u ON u.id = m.sender_id
     WHERE m.recipient_id = ? AND m.id > ?
     ORDER BY m.id ASC LIMIT 50
-  `).all(req.user.id, after));
+  `).all(req.user.id, after);
+  res.json(rows.map((row) => ({
+    id: row.id,
+    body: row.body || (row.image_path ? '📷 Sent an image' : ''),
+    has_image: Boolean(row.image_path),
+    created_at: row.created_at,
+    sender: row.sender,
+  })));
 });
 
 router.get('/conversations', (req, res) => {
   res.json(db.prepare(`
     SELECT u.id, u.username, u.role, t.name AS team_name,
-      (SELECT body FROM chat_messages m
+      (SELECT CASE WHEN m.body != '' THEN m.body ELSE '📷 Image' END
+       FROM chat_messages m
        WHERE (m.sender_id = ? AND m.recipient_id = u.id)
           OR (m.sender_id = u.id AND m.recipient_id = ?)
        ORDER BY m.id DESC LIMIT 1) AS last_message,
@@ -53,6 +130,32 @@ router.get('/conversations', (req, res) => {
   `).all(req.user.id, req.user.id, req.user.id, req.user.id, req.user.id, req.user.id, req.user.id, req.user.id));
 });
 
+router.get('/messages/:messageId/image', (req, res) => {
+  const messageId = Number(req.params.messageId);
+  if (!Number.isInteger(messageId)) return res.status(400).json({ error: 'Invalid message id' });
+
+  const message = db.prepare(`
+    SELECT id, sender_id, recipient_id, image_name, image_path, image_mime
+    FROM chat_messages
+    WHERE id = ?
+  `).get(messageId);
+
+  if (!message || !message.image_path) return res.status(404).json({ error: 'Image not found' });
+  if (message.sender_id !== req.user.id && message.recipient_id !== req.user.id) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
+  const filePath = path.resolve(CHAT_STORAGE_DIR, path.basename(message.image_path));
+  if (!filePath.startsWith(CHAT_STORAGE_DIR + path.sep) || !fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Image missing on disk' });
+  }
+
+  res.setHeader('Content-Type', message.image_mime || 'image/png');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.sendFile(filePath);
+});
+
 router.get('/:userId/messages', (req, res) => {
   const recipientId = Number(req.params.userId);
   if (!Number.isInteger(recipientId) || recipientId === req.user.id) {
@@ -62,28 +165,74 @@ router.get('/:userId/messages', (req, res) => {
   if (!target) return res.status(404).json({ error: 'User not found' });
 
   const messages = db.prepare(`
-    SELECT id, sender_id, recipient_id, body, created_at, read_at
+    SELECT id, sender_id, recipient_id, body, image_name, image_path, image_mime, image_size, created_at, read_at
     FROM chat_messages
     WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
     ORDER BY id ASC LIMIT 200
-  `).all(req.user.id, recipientId, recipientId, req.user.id);
+  `).all(req.user.id, recipientId, recipientId, req.user.id).map(formatMessageRow);
+
   db.prepare('UPDATE chat_messages SET read_at = CURRENT_TIMESTAMP WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL')
     .run(recipientId, req.user.id);
   res.json({ user: target, messages });
 });
 
-router.post('/:userId/messages', (req, res) => {
+router.post('/:userId/messages', handleChatUpload, (req, res) => {
   const recipientId = Number(req.params.userId);
   const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
+  const uploadedFile = req.file || null;
+
+  const cleanupUploadedFile = () => {
+    if (uploadedFile?.path) fs.rmSync(uploadedFile.path, { force: true });
+  };
+
   if (!Number.isInteger(recipientId) || recipientId === req.user.id) {
+    cleanupUploadedFile();
     return res.status(400).json({ error: 'Invalid chat recipient' });
   }
-  if (!body || body.length > 2000) return res.status(400).json({ error: 'Message must be 1-2000 characters' });
+  if (!body && !uploadedFile) {
+    return res.status(400).json({ error: 'Message text or an image is required' });
+  }
+  if (body.length > 2000) {
+    cleanupUploadedFile();
+    return res.status(400).json({ error: 'Message must be 2000 characters or fewer' });
+  }
+
   const target = db.prepare("SELECT id FROM users WHERE id = ? AND status = 'active'").get(recipientId);
-  if (!target) return res.status(404).json({ error: 'User not found' });
-  const result = db.prepare('INSERT INTO chat_messages (sender_id, recipient_id, body) VALUES (?, ?, ?)')
-    .run(req.user.id, recipientId, body);
-  res.status(201).json(db.prepare('SELECT id, sender_id, recipient_id, body, created_at, read_at FROM chat_messages WHERE id = ?').get(result.lastInsertRowid));
+  if (!target) {
+    cleanupUploadedFile();
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const messageBytes = Buffer.byteLength(body, 'utf8');
+  const imageBytes = uploadedFile ? uploadedFile.size : 0;
+  const incomingBytes = messageBytes + imageBytes;
+  const currentBytes = getUserUsedStorageBytes(req.user.id);
+  const storageLimitBytes = getUserStorageLimitBytes(req.user.id);
+
+  if (currentBytes + incomingBytes > storageLimitBytes) {
+    cleanupUploadedFile();
+    return res.status(413).json({
+      error: 'Message or image exceeds your storage limit',
+      usedBytes: currentBytes,
+      limitBytes: storageLimitBytes,
+    });
+  }
+
+  const imageName = uploadedFile ? safeName(uploadedFile.originalname || 'image.png') : null;
+  const imagePath = uploadedFile ? path.basename(uploadedFile.path) : null;
+  const imageMime = uploadedFile ? uploadedFile.mimetype : null;
+
+  const result = db.prepare(`
+    INSERT INTO chat_messages (sender_id, recipient_id, body, image_name, image_path, image_mime, image_size)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(req.user.id, recipientId, body, imageName, imagePath, imageMime, imageBytes);
+
+  const created = db.prepare(`
+    SELECT id, sender_id, recipient_id, body, image_name, image_path, image_mime, image_size, created_at, read_at
+    FROM chat_messages WHERE id = ?
+  `).get(result.lastInsertRowid);
+
+  res.status(201).json(formatMessageRow(created));
 });
 
 module.exports = router;

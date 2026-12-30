@@ -157,6 +157,13 @@ try {
   if (!db.prepare('PRAGMA table_info(files)').all().some((column) => column.name === 'last_used_at')) {
     db.exec('ALTER TABLE files ADD COLUMN last_used_at TEXT');
   }
+  const chatColumns = db.prepare('PRAGMA table_info(chat_messages)').all();
+  if (!chatColumns.some((column) => column.name === 'image_path')) {
+    db.exec('ALTER TABLE chat_messages ADD COLUMN image_name TEXT');
+    db.exec('ALTER TABLE chat_messages ADD COLUMN image_path TEXT');
+    db.exec('ALTER TABLE chat_messages ADD COLUMN image_mime TEXT');
+    db.exec('ALTER TABLE chat_messages ADD COLUMN image_size INTEGER NOT NULL DEFAULT 0');
+  }
   if (usersSql.includes('CHECK (role IN')) {
     db.pragma('foreign_keys = OFF');
     db.exec(`

@@ -12,7 +12,7 @@ const { auth, requireRole } = require('../middleware/auth');
 const A = require('../services/access');
 const { absPath, safeName, uniqueName } = require('../utils/fsSafe');
 const { MAX_FILE_MB } = require('../config');
-const { getUserStorageLimitBytes } = require('../services/settings');
+const { getUserStorageLimitBytes, getUserUsedStorageBytes } = require('../services/settings');
 const { audit } = require('../services/audit');
 const {
   createEncryptedStorage,
@@ -93,9 +93,22 @@ function ensureFolderPath(parentFolder, directoryParts, user, createdPaths) {
   return folder;
 }
 
-function storeStagedFiles(user, rootFolder, entries, directories = []) {
+function findExistingFolderPath(rootFolder, parts) {
+  let folder = rootFolder;
+  for (const rawPart of parts) {
+    const name = safeName(rawPart);
+    const diskPath = path.posix.join(folder.disk_path, name);
+    const child = db.prepare('SELECT * FROM folders WHERE disk_path = ?').get(diskPath);
+    if (!child) return null;
+    folder = child;
+  }
+  return folder;
+}
+
+function storeStagedFiles(user, rootFolder, entries, directories = [], conflictActions = {}) {
   const createdPaths = [];
   const movedFiles = [];
+  const replacedBackups = [];
   const stored = [];
   const transaction = db.transaction(() => {
     for (const directory of directories) {
@@ -103,10 +116,44 @@ function storeStagedFiles(user, rootFolder, entries, directories = []) {
     }
 
     for (const entry of entries) {
+      const action = conflictActions[entry.relativePath] || 'keep';
+      if (action === 'skip') {
+        fs.rmSync(entry.path, { force: true });
+        continue;
+      }
+
       const parts = relativePathParts(entry.relativePath);
       const originalName = parts.pop();
       const folder = ensureFolderPath(rootFolder, parts, user, createdPaths);
       const targetDir = absPath(folder.disk_path);
+
+      if (action === 'replace') {
+        const existing = db.prepare('SELECT * FROM files WHERE folder_id = ? AND original_name = ?')
+          .get(folder.id, originalName);
+        if (existing) {
+          if (!A.canWriteFile(user, existing)) {
+            throw httpError(403, `Read & write access is required to replace "${originalName}"`);
+          }
+          const existingPath = path.join(targetDir, existing.stored_name);
+          const backupPath = `${existingPath}.replace-bak-${Date.now()}`;
+          if (fs.existsSync(existingPath)) {
+            fs.renameSync(existingPath, backupPath);
+            replacedBackups.push({ backupPath, originalPath: existingPath });
+          }
+          if (entry.path !== existingPath) {
+            fs.renameSync(entry.path, existingPath);
+            movedFiles.push({ sourcePath: entry.path, targetPath: existingPath });
+          }
+          db.prepare(`UPDATE files
+                      SET size = ?, mime = ?, uploaded_by = ?, encrypted = 1, last_used_at = CURRENT_TIMESTAMP
+                      WHERE id = ?`)
+            .run(entry.size, entry.mime, user.id, existing.id);
+          audit(user.id, 'file.replace', path.posix.join(folder.disk_path, existing.original_name));
+          stored.push(existing.original_name);
+          continue;
+        }
+      }
+
       const reservedNames = new Set();
       let storedName = uniqueName(targetDir, originalName, reservedNames);
       while (db.prepare('SELECT 1 FROM files WHERE folder_id = ? AND original_name = ?')
@@ -129,9 +176,15 @@ function storeStagedFiles(user, rootFolder, entries, directories = []) {
 
   try {
     transaction();
+    for (const backup of replacedBackups) {
+      fs.rmSync(backup.backupPath, { force: true });
+    }
   } catch (error) {
     for (const moved of movedFiles.reverse()) {
       if (fs.existsSync(moved.targetPath)) fs.renameSync(moved.targetPath, moved.sourcePath);
+    }
+    for (const backup of replacedBackups.reverse()) {
+      if (fs.existsSync(backup.backupPath)) fs.renameSync(backup.backupPath, backup.originalPath);
     }
     for (const createdPath of createdPaths.reverse()) {
       fs.rmSync(createdPath, { recursive: true, force: true });
@@ -141,19 +194,51 @@ function storeStagedFiles(user, rootFolder, entries, directories = []) {
   return stored;
 }
 
+router.post('/upload/check', (req, res, next) => {
+  try {
+    const folderId = Number(req.body?.folderId);
+    const paths = Array.isArray(req.body?.paths) ? req.body.paths : [];
+    const rootFolder = A.getFolder(folderId);
+    if (!rootFolder || !A.canWrite(req.user, rootFolder)) {
+      return res.status(403).json({ error: 'Read & write access required' });
+    }
+
+    const conflicts = [];
+    for (const rawPath of paths) {
+      if (typeof rawPath !== 'string' || !rawPath.trim()) continue;
+      const parts = relativePathParts(rawPath);
+      const originalName = parts.pop();
+      const targetFolder = findExistingFolderPath(rootFolder, parts);
+      if (!targetFolder) continue;
+      const existing = db.prepare('SELECT id, original_name, size FROM files WHERE folder_id = ? AND original_name = ?')
+        .get(targetFolder.id, originalName);
+      if (existing) {
+        conflicts.push({
+          path: rawPath,
+          name: existing.original_name,
+          existingId: existing.id,
+          existingSize: existing.size,
+        });
+      }
+    }
+    res.json({ conflicts });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post('/upload', prepareUpload, upload.array('files', MAX_UPLOAD_FILES), (req, res, next) => {
   if (!req.files?.length) return res.status(400).json({ error: 'At least one file is required' });
-  const incomingBytes = req.files.reduce((total, file) => total + file.size, 0);
-  const currentBytes = db.prepare('SELECT COALESCE(SUM(size), 0) AS size FROM files WHERE uploaded_by = ?')
-    .get(req.user.id).size;
-  const storageLimitBytes = getUserStorageLimitBytes(req.user.id);
-  if (currentBytes + incomingBytes > storageLimitBytes) {
-    req.files.forEach((file) => fs.rmSync(file.path, { force: true }));
-    return res.status(413).json({
-      error: 'Upload exceeds your storage limit',
-      usedBytes: currentBytes,
-      limitBytes: storageLimitBytes,
-    });
+
+  let conflictActions = {};
+  if (req.body.conflicts) {
+    try {
+      const parsed = JSON.parse(req.body.conflicts);
+      if (parsed && typeof parsed === 'object') conflictActions = parsed;
+    } catch {
+      req.files.forEach((file) => fs.rmSync(file.path, { force: true }));
+      return res.status(400).json({ error: 'Invalid conflict resolution metadata' });
+    }
   }
 
   try {
@@ -163,12 +248,54 @@ router.post('/upload', prepareUpload, upload.array('files', MAX_UPLOAD_FILES), (
     if (requestedPaths.length !== req.files.length) {
       throw httpError(400, 'Upload path metadata does not match the uploaded files');
     }
-    const saved = storeStagedFiles(req.user, req.targetFolder, req.files.map((file, index) => ({
-      path: file.path,
-      size: file.size,
-      mime: file.mimetype,
-      relativePath: requestedPaths[index],
-    })));
+
+    const activeEntries = [];
+    let replacedFreedBytes = 0;
+    for (let index = 0; index < req.files.length; index += 1) {
+      const file = req.files[index];
+      const relativePath = requestedPaths[index];
+      const action = conflictActions[relativePath] || 'keep';
+      if (action === 'skip') {
+        fs.rmSync(file.path, { force: true });
+        continue;
+      }
+      if (action === 'replace') {
+        const parts = relativePathParts(relativePath);
+        const originalName = parts.pop();
+        const existingFolder = findExistingFolderPath(req.targetFolder, parts);
+        if (existingFolder) {
+          const existing = db.prepare('SELECT size, uploaded_by FROM files WHERE folder_id = ? AND original_name = ?')
+            .get(existingFolder.id, originalName);
+          if (existing && existing.uploaded_by === req.user.id) {
+            replacedFreedBytes += Number(existing.size || 0);
+          }
+        }
+      }
+      activeEntries.push({
+        path: file.path,
+        size: file.size,
+        mime: file.mimetype,
+        relativePath,
+      });
+    }
+
+    if (!activeEntries.length) {
+      return res.status(200).json({ uploaded: [], skipped: req.files.length });
+    }
+
+    const incomingBytes = activeEntries.reduce((total, file) => total + file.size, 0);
+    const currentBytes = getUserUsedStorageBytes(req.user.id);
+    const storageLimitBytes = getUserStorageLimitBytes(req.user.id);
+    if (currentBytes - replacedFreedBytes + incomingBytes > storageLimitBytes) {
+      activeEntries.forEach((file) => fs.rmSync(file.path, { force: true }));
+      return res.status(413).json({
+        error: 'Upload exceeds your storage limit',
+        usedBytes: currentBytes,
+        limitBytes: storageLimitBytes,
+      });
+    }
+
+    const saved = storeStagedFiles(req.user, req.targetFolder, activeEntries, [], conflictActions);
     res.status(201).json({ uploaded: saved });
   } catch (error) {
     req.files.forEach((file) => fs.rmSync(file.path, { force: true }));
@@ -385,8 +512,7 @@ router.post('/compress', async (req, res, next) => {
     const zipPath = path.join(tempDir, 'compressed.zip');
     await writeZip(archiveFiles.entries, zipPath);
     const zipSize = (await fs.promises.stat(zipPath)).size;
-    const currentBytes = db.prepare('SELECT COALESCE(SUM(size), 0) AS size FROM files WHERE uploaded_by = ?')
-      .get(req.user.id).size;
+    const currentBytes = getUserUsedStorageBytes(req.user.id);
     const storageLimitBytes = getUserStorageLimitBytes(req.user.id);
     if (currentBytes + zipSize > storageLimitBytes) {
       return res.status(413).json({
@@ -539,8 +665,7 @@ router.post('/:id/extract', async (req, res, next) => {
       clearArchive = decrypted.path;
       clearArchiveCleanup = decrypted.cleanup;
     }
-    const currentBytes = db.prepare('SELECT COALESCE(SUM(size), 0) AS size FROM files WHERE uploaded_by = ?')
-      .get(req.user.id).size;
+    const currentBytes = getUserUsedStorageBytes(req.user.id);
     const storageLimitBytes = getUserStorageLimitBytes(req.user.id);
     const availableBytes = Math.max(0, storageLimitBytes - currentBytes);
     const extractedRoot = path.join(tempDir, 'contents');

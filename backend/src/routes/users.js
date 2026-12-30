@@ -3,15 +3,16 @@ const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { auth, requireRole } = require('../middleware/auth');
 const { audit } = require('../services/audit');
-const { getUserStorageLimitBytes } = require('../services/settings');
+const { getUserStorageLimitBytes, getUserUsedStorageBytes } = require('../services/settings');
 
 const router = express.Router();
 router.use(auth);
 
 router.get('/me/storage', (req, res) => {
-  const { size } = db.prepare('SELECT COALESCE(SUM(size), 0) AS size FROM files WHERE uploaded_by = ?')
-    .get(req.user.id);
-  res.json({ usedBytes: size, limitBytes: getUserStorageLimitBytes(req.user.id) });
+  res.json({
+    usedBytes: getUserUsedStorageBytes(req.user.id),
+    limitBytes: getUserStorageLimitBytes(req.user.id),
+  });
 });
 
 router.get('/shareable', requireRole('admin', 'super_admin', 'reporting_manager', 'team_lead'), (req, res) => {

@@ -663,6 +663,8 @@ export default function Browser() {
   const parent = Number.isInteger(parsedParent) && parsedParent > 0 ? parsedParent : null;
   const [data, setData] = useState({ folders: [], files: [], breadcrumbs: [] });
   const [storageUsage, setStorageUsage] = useState(null);
+  const [duplicateModal, setDuplicateModal] = useState(null);
+  const [duplicateApplyAll, setDuplicateApplyAll] = useState(false);
   const [error, setError] = useState('');
   const [sharingFolder, setSharingFolder] = useState(null);
   const [permFile, setPermFile] = useState(null);
@@ -722,6 +724,9 @@ export default function Browser() {
 
   useEffect(() => {
     loadStorageUsage();
+    const handleStorageUpdated = () => loadStorageUsage();
+    window.addEventListener('storage-updated', handleStorageUpdated);
+    return () => window.removeEventListener('storage-updated', handleStorageUpdated);
   }, []);
 
   const canWrite = data.access === 'read_write';
@@ -870,15 +875,22 @@ export default function Browser() {
     }
   };
 
-  const uploadFiles = async (selectedFiles, folderId = parent) => {
-    const files = Array.from(selectedFiles || []);
-    if (!files.length) return;
+  const performUpload = async (files, folderId, conflictDecisions = {}) => {
+    const filesToUpload = files.filter((f) => conflictDecisions[f.webkitRelativePath || f.name] !== 'skip');
+    if (!filesToUpload.length) {
+      toast.info('Upload skipped — no files uploaded');
+      return;
+    }
+
     const fd = new FormData();
-    files.forEach((f) => fd.append('paths', f.webkitRelativePath || f.name));
-    files.forEach((f) => fd.append('files', f));
+    filesToUpload.forEach((f) => fd.append('paths', f.webkitRelativePath || f.name));
+    filesToUpload.forEach((f) => fd.append('files', f));
+    if (Object.keys(conflictDecisions).length > 0) {
+      fd.append('conflicts', JSON.stringify(conflictDecisions));
+    }
 
     const measureUploadSpeed = createSpeedMeter();
-    setUploadProgress({ percent: 0, loaded: 0, total: 1, count: files.length, speed: null });
+    setUploadProgress({ percent: 0, loaded: 0, total: 1, count: filesToUpload.length, speed: null });
 
     try {
       await api.post('/files/upload', fd, {
@@ -891,19 +903,79 @@ export default function Browser() {
               percent,
               loaded: pe.loaded,
               total: pe.total,
-              count: files.length,
+              count: filesToUpload.length,
               speed,
             });
           }
         },
       });
-      toast.success(`Successfully uploaded ${files.length} ${files.length === 1 ? 'file' : 'files'}`);
+      const skippedCount = files.length - filesToUpload.length;
+      const suffix = skippedCount > 0 ? ` (${skippedCount} skipped)` : '';
+      toast.success(`Successfully uploaded ${filesToUpload.length} ${filesToUpload.length === 1 ? 'file' : 'files'}${suffix}`);
       load();
       loadStorageUsage();
     } catch (err) {
       toast.error(errMsg(err));
     } finally {
       setTimeout(() => setUploadProgress(null), 800);
+    }
+  };
+
+  const uploadFiles = async (selectedFiles, folderId = parent) => {
+    const files = Array.from(selectedFiles || []);
+    if (!files.length) return;
+
+    try {
+      const { data: checkData } = await api.post('/files/upload/check', {
+        folderId,
+        paths: files.map((f) => f.webkitRelativePath || f.name),
+      });
+      const conflicts = checkData?.conflicts || [];
+      if (conflicts.length > 0) {
+        setDuplicateApplyAll(false);
+        setDuplicateModal({
+          files,
+          folderId,
+          conflicts,
+          index: 0,
+          decisions: {},
+        });
+        return;
+      }
+    } catch (err) {
+      toast.error(errMsg(err));
+      return;
+    }
+
+    await performUpload(files, folderId, {});
+  };
+
+  const resolveDuplicate = async (choice) => {
+    if (!duplicateModal) return;
+    const { files, folderId, conflicts, index, decisions } = duplicateModal;
+    const nextDecisions = { ...decisions };
+
+    if (duplicateApplyAll) {
+      for (let i = index; i < conflicts.length; i += 1) {
+        nextDecisions[conflicts[i].path] = choice;
+      }
+      setDuplicateModal(null);
+      setDuplicateApplyAll(false);
+      await performUpload(files, folderId, nextDecisions);
+      return;
+    }
+
+    nextDecisions[conflicts[index].path] = choice;
+    if (index + 1 < conflicts.length) {
+      setDuplicateModal({
+        ...duplicateModal,
+        index: index + 1,
+        decisions: nextDecisions,
+      });
+    } else {
+      setDuplicateModal(null);
+      setDuplicateApplyAll(false);
+      await performUpload(files, folderId, nextDecisions);
     }
   };
 
@@ -1807,6 +1879,72 @@ export default function Browser() {
           </form>
         </div>
       )}
+
+      {duplicateModal && (() => {
+        const currentConflict = duplicateModal.conflicts[duplicateModal.index];
+        const remainingCount = duplicateModal.conflicts.length - duplicateModal.index;
+        return (
+          <div className="modal-backdrop" role="presentation" onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setDuplicateModal(null);
+              setDuplicateApplyAll(false);
+            }
+          }}>
+            <div className="modal-box" role="dialog" aria-modal="true" aria-labelledby="duplicate-file-title">
+              <div className="modal-header">
+                <h3 id="duplicate-file-title">File already exists</h3>
+                <button
+                  type="button"
+                  className="btn-close"
+                  onClick={() => {
+                    setDuplicateModal(null);
+                    setDuplicateApplyAll(false);
+                  }}
+                  aria-label="Close"
+                >
+                  ×
+                </button>
+              </div>
+              <p style={{ marginTop: 12 }}>
+                <strong>{currentConflict.name}</strong> already exists in this folder
+                {duplicateModal.conflicts.length > 1 ? ` (${duplicateModal.index + 1} of ${duplicateModal.conflicts.length})` : ''}.
+                How would you like to proceed?
+              </p>
+              {remainingCount > 1 && (
+                <label className="row" style={{ marginTop: 10, gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={duplicateApplyAll}
+                    onChange={(e) => setDuplicateApplyAll(e.target.checked)}
+                  />
+                  <span>Apply to all {remainingCount} remaining conflicts</span>
+                </label>
+              )}
+              <div className="modal-actions" style={{ marginTop: 18, flexWrap: 'wrap', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setDuplicateModal(null);
+                    setDuplicateApplyAll(false);
+                  }}
+                >
+                  Cancel
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => resolveDuplicate('skip')}>
+                  Skip
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => resolveDuplicate('keep')}>
+                  Keep both
+                </button>
+                <button type="button" className="btn-danger" onClick={() => resolveDuplicate('replace')}>
+                  Replace
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {renameItem && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(e) => {

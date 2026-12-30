@@ -2858,6 +2858,19 @@ html[data-theme='ocean'] .chat-panel-header { background: linear-gradient(135deg
 .chat-compose { display: flex; gap: 8px; padding: 11px; border-top: 1px solid var(--border-color); background: var(--surface); }
 .chat-compose input { min-width: 0; flex: 1; }
 .chat-compose button { width: 38px; margin: 0; padding: 0; border-radius: 9px; }
+.chat-attach-btn { background: var(--surface-muted); color: var(--text-primary); border: 1px solid var(--border-color); font-size: 16px; }
+.chat-attach-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-purple) 14%, var(--surface)); }
+.chat-image-preview { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--border-color); background: var(--surface-muted); }
+.chat-image-preview img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color); }
+.chat-image-preview-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+.chat-image-preview-meta strong { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-image-preview-meta small { font-size: 11px; color: var(--text-secondary); }
+.chat-image-remove { width: 26px; height: 26px; padding: 0; border-radius: 50%; background: var(--surface); color: var(--text-primary); border: 1px solid var(--border-color); font-size: 15px; line-height: 1; }
+.chat-image-wrap { display: flex; flex-direction: column; gap: 5px; }
+.chat-image { display: block; max-width: 220px; max-height: 200px; object-fit: contain; border-radius: 10px; border: 1px solid var(--border-color); background: var(--surface); }
+.chat-copy-image-btn { align-self: flex-start; margin: 0; padding: 3px 8px; font-size: 11px; border-radius: 6px; background: var(--surface); color: var(--text-primary); border: 1px solid var(--border-color); }
+.chat-copy-image-btn:hover:not(:disabled) { background: var(--surface-muted); }
+.chat-image-loading { padding: 10px 12px; border-radius: 10px; background: var(--surface); color: var(--text-secondary); font-size: 12px; }
 .chat-error { margin: 7px 12px 0; color: #b91c1c; font-size: 11px; }
 @media (max-width: 640px) { .chat-widget { right: 15px; bottom: 15px; } .chat-panel { height: min(500px, calc(100vh - 100px)); } }
 

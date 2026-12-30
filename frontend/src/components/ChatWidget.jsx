@@ -1,9 +1,114 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import api, { errMsg } from '../api';
 
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/gif',
+  'image/webp',
+  'image/bmp',
+  'image/avif',
+]);
+
+const ALLOWED_IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|avif)$/i;
+
 const formatTime = (value) => value
   ? new Date(`${value.replace(' ', 'T')}Z`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
   : '';
+
+const isAllowedImageFile = (file) => {
+  if (!file) return false;
+  const type = String(file.type || '').toLowerCase();
+  if (type && ALLOWED_IMAGE_TYPES.has(type)) return true;
+  if (!type && ALLOWED_IMAGE_EXT_RE.test(file.name || '')) return true;
+  return false;
+};
+
+async function convertBlobToPng(blob) {
+  if (blob.type === 'image/png') return blob;
+  const bitmapUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Failed to decode image'));
+      image.src = bitmapUrl;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth || img.width;
+    canvas.height = img.naturalHeight || img.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    return await new Promise((resolve, reject) => {
+      canvas.toBlob((pngBlob) => {
+        if (pngBlob) resolve(pngBlob);
+        else reject(new Error('Failed to convert image to PNG'));
+      }, 'image/png');
+    });
+  } finally {
+    URL.revokeObjectURL(bitmapUrl);
+  }
+}
+
+function ChatMessageImage({ messageId, imageName, onError }) {
+  const [src, setSrc] = useState('');
+  const [blobData, setBlobData] = useState(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    api.get(`/chat/messages/${messageId}/image`, { responseType: 'blob' })
+      .then(({ data }) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(data);
+        setBlobData(data);
+        setSrc(objectUrl);
+      })
+      .catch(() => {
+        if (active) setSrc('');
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [messageId]);
+
+  const copyImage = async () => {
+    if (!blobData) return;
+    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+      onError('Copy image requires HTTPS or localhost in this browser');
+      return;
+    }
+    try {
+      const pngBlob = await convertBlobToPng(blobData);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      onError('Unable to copy image to clipboard');
+    }
+  };
+
+  if (!src) {
+    return <div className="chat-image-loading">Loading image…</div>;
+  }
+
+  return (
+    <div className="chat-image-wrap">
+      <img src={src} alt={imageName || 'Shared image'} className="chat-image" />
+      <button
+        type="button"
+        className="chat-copy-image-btn"
+        onClick={copyImage}
+        title="Copy image to clipboard"
+      >
+        {copied ? '✓ Copied' : '⎘ Copy image'}
+      </button>
+    </div>
+  );
+}
 
 function UserRow({ user, unread, onClick }) {
   return (
@@ -22,10 +127,23 @@ export default function ChatWidget() {
   const [selected, setSelected] = useState(null);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
+  const [pendingImage, setPendingImage] = useState(null);
+  const [pendingPreview, setPendingPreview] = useState('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const endRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!pendingImage) {
+      setPendingPreview('');
+      return undefined;
+    }
+    const url = URL.createObjectURL(pendingImage);
+    setPendingPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pendingImage]);
 
   const loadPeople = async () => {
     try {
@@ -78,19 +196,63 @@ export default function ChatWidget() {
 
   const chooseUser = (user) => {
     setSelected(user);
+    setPendingImage(null);
     setError('');
+  };
+
+  const attachImageFile = (file) => {
+    if (!file) return;
+    if (!isAllowedImageFile(file)) {
+      setError('Only images are allowed in chat. Videos and other files cannot be sent.');
+      return;
+    }
+    setError('');
+    setPendingImage(file);
+  };
+
+  const handleFileChange = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) attachImageFile(file);
+  };
+
+  const handlePaste = (event) => {
+    const items = Array.from(event.clipboardData?.items || []);
+    const imageItem = items.find((item) => item.kind === 'file');
+    if (!imageItem) return;
+    const file = imageItem.getAsFile();
+    if (file) {
+      event.preventDefault();
+      attachImageFile(file);
+    }
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    const file = event.dataTransfer?.files?.[0];
+    if (file) attachImageFile(file);
   };
 
   const send = async (event) => {
     event.preventDefault();
-    if (!selected || !draft.trim() || loading) return;
+    if (!selected || (!draft.trim() && !pendingImage) || loading) return;
     setLoading(true);
     try {
-      const { data } = await api.post(`/chat/${selected.id}/messages`, { body: draft });
-      setMessages((current) => [...current, data]);
+      let response;
+      if (pendingImage) {
+        const formData = new FormData();
+        if (draft.trim()) formData.append('body', draft.trim());
+        formData.append('image', pendingImage, pendingImage.name || 'pasted-image.png');
+        response = await api.post(`/chat/${selected.id}/messages`, formData);
+      } else {
+        response = await api.post(`/chat/${selected.id}/messages`, { body: draft });
+      }
+      setMessages((current) => [...current, response.data]);
       setDraft('');
+      setPendingImage(null);
       setError('');
       loadPeople();
+      window.dispatchEvent(new Event('storage-updated'));
     } catch (e) {
       setError(errMsg(e));
     } finally {
@@ -101,7 +263,12 @@ export default function ChatWidget() {
   return (
     <div className={`chat-widget ${open ? 'is-open' : ''}`}>
       {open && (
-        <section className="chat-panel" aria-label="Direct messages">
+        <section
+          className="chat-panel"
+          aria-label="Direct messages"
+          onDragOver={(e) => { if (selected) e.preventDefault(); }}
+          onDrop={(e) => { if (selected) handleDrop(e); }}
+        >
           <header className="chat-panel-header">
             <div>
               <span className="chat-eyebrow">DIRECT MESSAGES</span>
@@ -143,17 +310,64 @@ export default function ChatWidget() {
               <div className="chat-messages">
                 {messages.map((message) => (
                   <div className={`chat-message ${message.sender_id === selected.id ? 'is-incoming' : 'is-outgoing'}`} key={message.id}>
-                    <span>{message.body}</span>
+                    {message.has_image && (
+                      <ChatMessageImage
+                        messageId={message.id}
+                        imageName={message.image_name}
+                        onError={setError}
+                      />
+                    )}
+                    {message.body && <span>{message.body}</span>}
                     <time>{formatTime(message.created_at)}</time>
                   </div>
                 ))}
-                {!messages.length && <p className="chat-empty">Start the conversation.</p>}
+                {!messages.length && <p className="chat-empty">Start the conversation or paste an image.</p>}
                 <div ref={endRef} />
               </div>
               {error && <p className="chat-error">{error}</p>}
+              {pendingPreview && (
+                <div className="chat-image-preview">
+                  <img src={pendingPreview} alt={pendingImage?.name || 'Image preview'} />
+                  <div className="chat-image-preview-meta">
+                    <strong>{pendingImage?.name || 'Pasted image'}</strong>
+                    <small>{Math.max(1, Math.round((pendingImage?.size || 0) / 1024))} KB</small>
+                  </div>
+                  <button
+                    type="button"
+                    className="chat-image-remove"
+                    onClick={() => setPendingImage(null)}
+                    aria-label="Remove image"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
               <form className="chat-compose" onSubmit={send}>
-                <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`Message ${selected.username}…`} maxLength="2000" />
-                <button type="submit" disabled={!draft.trim() || loading} aria-label="Send message">↑</button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif"
+                  onChange={handleFileChange}
+                  hidden
+                />
+                <button
+                  type="button"
+                  className="chat-attach-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Send image (images only)"
+                  aria-label="Send image"
+                  disabled={loading}
+                >
+                  🖼
+                </button>
+                <input
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onPaste={handlePaste}
+                  placeholder={`Message or paste image…`}
+                  maxLength="2000"
+                />
+                <button type="submit" disabled={(!draft.trim() && !pendingImage) || loading} aria-label="Send message">↑</button>
               </form>
             </>
           )}

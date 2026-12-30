@@ -32,6 +32,14 @@ const getUserStorageLimitBytes = (userId) => {
   return value;
 };
 
+const getUserUsedStorageBytes = (userId) => {
+  const fileRow = db.prepare('SELECT COALESCE(SUM(size), 0) AS size FROM files WHERE uploaded_by = ?').get(userId);
+  const chatRow = db.prepare(
+    'SELECT COALESCE(SUM(LENGTH(CAST(body AS BLOB)) + COALESCE(image_size, 0)), 0) AS size FROM chat_messages WHERE sender_id = ?'
+  ).get(userId);
+  return Number(fileRow?.size || 0) + Number(chatRow?.size || 0);
+};
+
 function getSettings() {
   return {
     crossTeamSharingEnabled: isCrossTeamSharingEnabled(),
@@ -45,5 +53,6 @@ module.exports = {
   isCrossTeamSharingEnabled,
   isGroupWideAccessEnabled,
   getUserStorageLimitBytes,
+  getUserUsedStorageBytes,
   getSettings,
 };
