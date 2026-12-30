@@ -2,6 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 const multer = require('multer');
 const archiver = require('archiver');
 const unzipper = require('unzipper');
@@ -18,6 +19,8 @@ const {
   createEncryptedStorage,
   decryptFileToTemp,
   encryptFileToPath,
+  encryptChunkPathsToFile,
+  streamDecryptedFile,
   getEncryptionKey,
 } = require('../services/fileEncryption');
 
@@ -54,6 +57,169 @@ function prepareUpload(req, res, next) {
 const upload = multer({
   storage: createEncryptedStorage(),
   limits: { fileSize: MAX_FILE_BYTES, files: MAX_UPLOAD_FILES },
+  highWaterMark: 8 * 1024 * 1024,
+  fileHwm: 8 * 1024 * 1024,
+});
+
+const CHUNK_SIZE_BYTES = 32 * 1024 * 1024;
+const activeChunkUploads = new Map();
+
+router.post('/upload/chunk/init', (req, res, next) => {
+  try {
+    const folderId = Number(req.body?.folderId);
+    const relativePath = typeof req.body?.relativePath === 'string' ? req.body.relativePath : '';
+    const size = Number(req.body?.size);
+    const mime = typeof req.body?.mime === 'string' ? req.body.mime : 'application/octet-stream';
+    const conflictAction = ['replace', 'keep', 'skip'].includes(req.body?.conflictAction)
+      ? req.body.conflictAction
+      : 'keep';
+
+    const rootFolder = A.getFolder(folderId);
+    if (!rootFolder || !A.canWrite(req.user, rootFolder)) {
+      return res.status(403).json({ error: 'Read & write access required' });
+    }
+    const encryptionKey = getEncryptionKey();
+    if (!encryptionKey) {
+      return res.status(503).json({
+        error: 'Encrypted uploads are unavailable. Configure FILE_ENCRYPTION_KEY as 64 hexadecimal characters.',
+      });
+    }
+    if (!relativePath || !Number.isSafeInteger(size) || size < 0 || size > MAX_FILE_BYTES) {
+      return res.status(400).json({ error: 'Invalid upload metadata or file exceeds maximum allowed size' });
+    }
+
+    const parts = relativePathParts(relativePath);
+    const originalName = parts.pop();
+    let replacedFreedBytes = 0;
+    if (conflictAction === 'replace') {
+      const existingFolder = findExistingFolderPath(rootFolder, parts);
+      if (existingFolder) {
+        const existing = db.prepare('SELECT size, uploaded_by FROM files WHERE folder_id = ? AND original_name = ?')
+          .get(existingFolder.id, originalName);
+        if (existing && existing.uploaded_by === req.user.id) {
+          replacedFreedBytes = Number(existing.size || 0);
+        }
+      }
+    }
+
+    const currentBytes = getUserUsedStorageBytes(req.user.id);
+    const storageLimitBytes = getUserStorageLimitBytes(req.user.id);
+    if (currentBytes - replacedFreedBytes + size > storageLimitBytes) {
+      return res.status(413).json({
+        error: 'Upload exceeds your storage limit',
+        usedBytes: currentBytes,
+        limitBytes: storageLimitBytes,
+      });
+    }
+
+    const uploadId = crypto.randomBytes(16).toString('hex');
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fileshare-chunks-'));
+    const totalChunks = Math.max(1, Math.ceil(size / CHUNK_SIZE_BYTES));
+
+    activeChunkUploads.set(uploadId, {
+      userId: req.user.id,
+      folderId: rootFolder.id,
+      relativePath,
+      size,
+      mime,
+      conflictAction,
+      tempDir,
+      totalChunks,
+      received: new Set(),
+      createdAt: Date.now(),
+    });
+
+    res.json({ uploadId, chunkSize: CHUNK_SIZE_BYTES, totalChunks });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post(
+  '/upload/chunk/:uploadId/:index',
+  express.raw({ type: 'application/octet-stream', limit: '64mb' }),
+  async (req, res, next) => {
+    try {
+      const { uploadId } = req.params;
+      const index = Number(req.params.index);
+      const session = activeChunkUploads.get(uploadId);
+      if (!session || session.userId !== req.user.id) {
+        return res.status(404).json({ error: 'Upload session not found' });
+      }
+      if (!Number.isInteger(index) || index < 0 || index >= session.totalChunks) {
+        return res.status(400).json({ error: 'Invalid chunk index' });
+      }
+      if (!Buffer.isBuffer(req.body)) {
+        return res.status(400).json({ error: 'Binary chunk payload required' });
+      }
+      const chunkPath = path.join(session.tempDir, `chunk-${index}`);
+      await fs.promises.writeFile(chunkPath, req.body);
+      session.received.add(index);
+      res.json({ ok: true, index });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.post('/upload/chunk/:uploadId/complete', async (req, res, next) => {
+  const { uploadId } = req.params;
+  const session = activeChunkUploads.get(uploadId);
+  if (!session || session.userId !== req.user.id) {
+    return res.status(404).json({ error: 'Upload session not found' });
+  }
+
+  let stagedEncryptedPath;
+  try {
+    if (session.received.size !== session.totalChunks) {
+      return res.status(400).json({ error: 'Not all chunks have been uploaded' });
+    }
+    const rootFolder = A.getFolder(session.folderId);
+    if (!rootFolder || !A.canWrite(req.user, rootFolder)) {
+      return res.status(403).json({ error: 'Read & write access required' });
+    }
+    const encryptionKey = getEncryptionKey();
+    if (!encryptionKey) {
+      return res.status(503).json({ error: 'File encryption key unavailable' });
+    }
+
+    const chunkPaths = [];
+    for (let i = 0; i < session.totalChunks; i += 1) {
+      chunkPaths.push(path.join(session.tempDir, `chunk-${i}`));
+    }
+
+    const stagedDir = absPath(rootFolder.disk_path);
+    fs.mkdirSync(stagedDir, { recursive: true });
+    stagedEncryptedPath = path.join(stagedDir, `.staging-${uploadId}.encrypted`);
+    const actualSize = await encryptChunkPathsToFile(chunkPaths, stagedEncryptedPath, encryptionKey);
+
+    const conflictActions = { [session.relativePath]: session.conflictAction };
+    const saved = storeStagedFiles(req.user, rootFolder, [{
+      path: stagedEncryptedPath,
+      size: actualSize,
+      mime: session.mime,
+      relativePath: session.relativePath,
+    }], [], conflictActions);
+
+    activeChunkUploads.delete(uploadId);
+    await fs.promises.rm(session.tempDir, { recursive: true, force: true });
+    res.status(201).json({ uploaded: saved });
+  } catch (error) {
+    activeChunkUploads.delete(uploadId);
+    if (stagedEncryptedPath) await fs.promises.rm(stagedEncryptedPath, { force: true });
+    await fs.promises.rm(session.tempDir, { recursive: true, force: true });
+    next(error);
+  }
+});
+
+router.delete('/upload/chunk/:uploadId', async (req, res) => {
+  const { uploadId } = req.params;
+  const session = activeChunkUploads.get(uploadId);
+  if (session && session.userId === req.user.id) {
+    activeChunkUploads.delete(uploadId);
+    await fs.promises.rm(session.tempDir, { recursive: true, force: true });
+  }
+  res.json({ ok: true });
 });
 
 function relativePathParts(value) {
@@ -743,16 +909,9 @@ router.get('/:id/download', (req, res) => {
     return res.status(503).json({ error: 'File encryption key is unavailable; encrypted files cannot be downloaded.' });
   }
 
-  decryptFileToTemp(full, encryptionKey)
-    .then(({ path: decryptedPath, cleanup }) => {
-      res.download(decryptedPath, file.original_name, (error) => {
-        cleanup().catch((cleanupError) => console.error('Failed to remove decrypted download temporary file:', cleanupError));
-        if (error && !res.headersSent) {
-          res.status(500).json({ error: 'Unable to send the decrypted file' });
-        } else if (!error) {
-          markFileUsed();
-        }
-      });
+  streamDecryptedFile(full, encryptionKey, res, file.original_name, file.mime)
+    .then(() => {
+      markFileUsed();
     })
     .catch((error) => {
       console.error('File decryption failed:', error);

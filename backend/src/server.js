@@ -69,4 +69,7 @@ app.use((err, req, res, next) => {
 
 const server = http.createServer(app);
 server.requestTimeout = 24 * 60 * 60 * 1000;
+server.headersTimeout = 0;
+server.keepAliveTimeout = 65000;
+server.on('connection', (socket) => socket.setNoDelay(true));
 server.listen(PORT, '0.0.0.0', () => console.log(`File share backend on http://0.0.0.0:${PORT}`));

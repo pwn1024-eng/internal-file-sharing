@@ -875,6 +875,57 @@ export default function Browser() {
     }
   };
 
+  const uploadLargeFileChunked = async (file, folderId, conflictAction, onBytesProgress) => {
+    const relativePath = file.webkitRelativePath || file.name;
+    const { data: initData } = await api.post('/files/upload/chunk/init', {
+      folderId,
+      relativePath,
+      size: file.size,
+      mime: file.type || 'application/octet-stream',
+      conflictAction,
+    });
+
+    const { uploadId, chunkSize, totalChunks } = initData;
+    const chunkLoaded = new Array(totalChunks).fill(0);
+    let nextIndex = 0;
+
+    const report = () => {
+      const sum = chunkLoaded.reduce((acc, v) => acc + v, 0);
+      onBytesProgress(sum);
+    };
+
+    const worker = async () => {
+      while (true) {
+        const index = nextIndex;
+        nextIndex += 1;
+        if (index >= totalChunks) break;
+
+        const start = index * chunkSize;
+        const end = Math.min(file.size, start + chunkSize);
+        const slice = file.slice(start, end);
+
+        await api.post(`/files/upload/chunk/${uploadId}/${index}`, slice, {
+          headers: { 'Content-Type': 'application/octet-stream' },
+          onUploadProgress: (pe) => {
+            chunkLoaded[index] = Math.min(slice.size, pe.loaded || 0);
+            report();
+          },
+        });
+        chunkLoaded[index] = slice.size;
+        report();
+      }
+    };
+
+    const concurrency = Math.min(6, totalChunks);
+    try {
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      await api.post(`/files/upload/chunk/${uploadId}/complete`);
+    } catch (err) {
+      api.delete(`/files/upload/chunk/${uploadId}`).catch(() => {});
+      throw err;
+    }
+  };
+
   const performUpload = async (files, folderId, conflictDecisions = {}) => {
     const filesToUpload = files.filter((f) => conflictDecisions[f.webkitRelativePath || f.name] !== 'skip');
     if (!filesToUpload.length) {
@@ -882,33 +933,60 @@ export default function Browser() {
       return;
     }
 
-    const fd = new FormData();
-    filesToUpload.forEach((f) => fd.append('paths', f.webkitRelativePath || f.name));
-    filesToUpload.forEach((f) => fd.append('files', f));
-    if (Object.keys(conflictDecisions).length > 0) {
-      fd.append('conflicts', JSON.stringify(conflictDecisions));
-    }
+    const CHUNK_THRESHOLD_BYTES = 16 * 1024 * 1024;
+    const largeFiles = filesToUpload.filter((f) => f.size >= CHUNK_THRESHOLD_BYTES);
+    const smallFiles = filesToUpload.filter((f) => f.size < CHUNK_THRESHOLD_BYTES);
+    const totalBytesAll = Math.max(1, filesToUpload.reduce((sum, f) => sum + f.size, 0));
 
     const measureUploadSpeed = createSpeedMeter();
-    setUploadProgress({ percent: 0, loaded: 0, total: 1, count: filesToUpload.length, speed: null });
+    setUploadProgress({ percent: 0, loaded: 0, total: totalBytesAll, count: filesToUpload.length, speed: null });
+
+    let completedBytes = 0;
+    const updateOverallProgress = (currentInFlightBytes) => {
+      const loaded = Math.min(totalBytesAll, completedBytes + currentInFlightBytes);
+      const percent = Math.round((loaded * 100) / totalBytesAll);
+      const speed = measureUploadSpeed(loaded);
+      setUploadProgress({
+        percent,
+        loaded,
+        total: totalBytesAll,
+        count: filesToUpload.length,
+        speed,
+      });
+    };
 
     try {
-      await api.post('/files/upload', fd, {
-        params: { folderId },
-        onUploadProgress: (pe) => {
-          if (pe.total) {
-            const percent = Math.round((pe.loaded * 100) / pe.total);
-            const speed = measureUploadSpeed(pe.loaded);
-            setUploadProgress({
-              percent,
-              loaded: pe.loaded,
-              total: pe.total,
-              count: filesToUpload.length,
-              speed,
-            });
-          }
-        },
-      });
+      if (smallFiles.length > 0) {
+        const smallTotalBytes = smallFiles.reduce((sum, f) => sum + f.size, 0);
+        const fd = new FormData();
+        smallFiles.forEach((f) => fd.append('paths', f.webkitRelativePath || f.name));
+        smallFiles.forEach((f) => fd.append('files', f));
+        if (Object.keys(conflictDecisions).length > 0) {
+          fd.append('conflicts', JSON.stringify(conflictDecisions));
+        }
+        await api.post('/files/upload', fd, {
+          params: { folderId },
+          onUploadProgress: (pe) => {
+            if (pe.total) {
+              const ratio = Math.min(1, pe.loaded / pe.total);
+              updateOverallProgress(Math.round(ratio * smallTotalBytes));
+            }
+          },
+        });
+        completedBytes += smallTotalBytes;
+        updateOverallProgress(0);
+      }
+
+      for (const file of largeFiles) {
+        const relativePath = file.webkitRelativePath || file.name;
+        const conflictAction = conflictDecisions[relativePath] || 'keep';
+        await uploadLargeFileChunked(file, folderId, conflictAction, (loadedForFile) => {
+          updateOverallProgress(loadedForFile);
+        });
+        completedBytes += file.size;
+        updateOverallProgress(0);
+      }
+
       const skippedCount = files.length - filesToUpload.length;
       const suffix = skippedCount > 0 ? ` (${skippedCount} skipped)` : '';
       toast.success(`Successfully uploaded ${filesToUpload.length} ${filesToUpload.length === 1 ? 'file' : 'files'}${suffix}`);
